@@ -1,0 +1,274 @@
+{
+  "categories": [
+    {
+      "category": "simple",
+      "label": "Simple / chit-chat",
+      "levels": [
+        {
+          "level": 0,
+          "observations": 16,
+          "success": 16.0,
+          "failure": 0.0,
+          "p_sufficient": 0.95
+        },
+        {
+          "level": 1,
+          "observations": 0,
+          "success": 0,
+          "failure": 0,
+          "p_sufficient": 0.75
+        },
+        {
+          "level": 2,
+          "observations": 0,
+          "success": 0,
+          "failure": 0,
+          "p_sufficient": 0.75
+        }
+      ],
+      "preferred_start": 0
+    },
+    {
+      "category": "factual",
+      "label": "General knowledge",
+      "levels": [
+        {
+          "level": 0,
+          "observations": 33,
+          "success": 33.0,
+          "failure": 0.0,
+          "p_sufficient": 0.973
+        },
+        {
+          "level": 1,
+          "observations": 0,
+          "success": 0,
+          "failure": 0,
+          "p_sufficient": 0.75
+        },
+        {
+          "level": 2,
+          "observations": 1,
+          "success": 1.0,
+          "failure": 0.0,
+          "p_sufficient": 0.8
+        }
+      ],
+      "preferred_start": 0
+    },
+    {
+      "category": "kb",
+      "label": "Private knowledge base",
+      "levels": [
+        {
+          "level": 0,
+          "observations": 39,
+          "success": 39.0,
+          "failure": 0.0,
+          "p_sufficient": 0.977
+        },
+        {
+          "level": 1,
+          "observations": 1,
+          "success": 1.0,
+          "failure": 0.0,
+          "p_sufficient": 0.8
+        },
+        {
+          "level": 2,
+          "observations": 0,
+          "success": 0,
+          "failure": 0,
+          "p_sufficient": 0.75
+        }
+      ],
+      "preferred_start": 0
+    },
+    {
+      "category": "current",
+      "label": "Fresh / web info",
+      "levels": [
+        {
+          "level": 0,
+          "observations": 0,
+          "success": 0,
+          "failure": 0,
+          "p_sufficient": 0.75
+        },
+        {
+          "level": 1,
+          "observations": 0,
+          "success": 0,
+          "failure": 0,
+          "p_sufficient": 0.75
+        },
+        {
+          "level": 2,
+          "observations": 0,
+          "success": 0,
+          "failure": 0,
+          "p_sufficient": 0.75
+        }
+      ],
+      "preferred_start": 0
+    },
+    {
+      "category": "math",
+      "label": "Math & quantitative",
+      "levels": [
+        {
+          "level": 0,
+          "observations": 35,
+          "success": 35.0,
+          "failure": 0.0,
+          "p_sufficient": 0.947
+        },
+        {
+          "level": 1,
+          "observations": 9,
+          "success": 9.0,
+          "failure": 0.0,
+          "p_sufficient": 0.923
+        },
+        {
+          "level": 2,
+          "observations": 1,
+          "success": 1.0,
+          "failure": 0.0,
+          "p_sufficient": 0.8
+        }
+      ],
+      "preferred_start": 0
+    },
+    {
+      "category": "reasoning",
+      "label": "Multi-step reasoning",
+      "levels": [
+        {
+          "level": 0,
+          "observations": 6,
+          "success": 6.0,
+          "failure": 0.0,
+          "p_sufficient": 0.778
+        },
+        {
+          "level": 1,
+          "observations": 3,
+          "success": 3.0,
+          "failure": 0.0,
+          "p_sufficient": 0.857
+        },
+        {
+          "level": 2,
+          "observations": 1,
+          "success": 1.0,
+          "failure": 0.0,
+          "p_sufficient": 0.8
+        }
+      ],
+      "preferred_start": 0
+    },
+    {
+      "category": "code",
+      "label": "Programming",
+      "levels": [
+        {
+          "level": 0,
+          "observations": 6,
+          "success": 6.0,
+          "failure": 0.0,
+          "p_sufficient": 0.778
+        },
+        {
+          "level": 1,
+          "observations": 1,
+          "success": 1.0,
+          "failure": 0.0,
+          "p_sufficient": 0.8
+        },
+        {
+          "level": 2,
+          "observations": 2,
+          "success": 2.0,
+          "failure": 0.0,
+          "p_sufficient": 0.833
+        }
+      ],
+      "preferred_start": 0
+    },
+    {
+      "category": "high_risk",
+      "label": "High-risk advice",
+      "levels": [
+        {
+          "level": 0,
+          "observations": 0,
+          "success": 0,
+          "failure": 0,
+          "p_sufficient": 0.333
+        },
+        {
+          "level": 1,
+          "observations": 0,
+          "success": 0,
+          "failure": 0,
+          "p_sufficient": 0.75
+        },
+        {
+          "level": 2,
+          "observations": 20,
+          "success": 19.0,
+          "failure": 1.0,
+          "p_sufficient": 0.917
+        }
+      ],
+      "preferred_start": 1
+    },
+    {
+      "category": "creative",
+      "label": "Creative writing",
+      "levels": [
+        {
+          "level": 0,
+          "observations": 2,
+          "success": 0.0,
+          "failure": 2.0,
+          "p_sufficient": 0.5
+        },
+        {
+          "level": 1,
+          "observations": 6,
+          "success": 3.0,
+          "failure": 3.0,
+          "p_sufficient": 0.6
+        },
+        {
+          "level": 2,
+          "observations": 2,
+          "success": 2.0,
+          "failure": 0.0,
+          "p_sufficient": 0.833
+        }
+      ],
+      "preferred_start": 2
+    }
+  ],
+  "levels": [
+    {
+      "level": 0,
+      "cost_ema": 7.862176412629616e-05,
+      "latency_ema": 1378.0348206933347
+    },
+    {
+      "level": 1,
+      "cost_ema": 0.0002294065308455436,
+      "latency_ema": 2522.2727314688277
+    },
+    {
+      "level": 2,
+      "cost_ema": 0.0013371151482957852,
+      "latency_ema": 34198.78515476104
+    }
+  ],
+  "target": 0.65
+}

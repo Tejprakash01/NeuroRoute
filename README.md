@@ -93,7 +93,38 @@ Baselines:
 - **Fixed full pipeline:** KB + web retrieval + 2-model ensemble + verifier for everything.
 
 <!-- RESULTS:START -->
-_Results are produced by `python -m eval.run` and shown on the Benchmark page of the app._
+**86 labelled questions, Balanced mode, all on free tiers** (run on 2026-12-01):
+
+| Strategy | Accuracy | Shadow cost / 1k requests | Avg latency | p95 latency | Avg tokens | Answered at L0 / tool |
+|---|---|---|---|---|---|---|
+| NeuroRoute (adaptive) | **95.3%** | $0.239 | 3.3 s | 16.4 s | 947 | 69% |
+| Fixed: small model | 74.4% | $0.061 | 1.8 s | 3.3 s | 336 | 100% |
+| Fixed: large model | 74.4% | $0.194 | 0.8 s | 1.8 s | 367 | 0% |
+| Fixed: full pipeline | 95.3% | $0.579 | 14.6 s | 18.6 s | 2254 | 0% |
+| NeuroRoute (warm, 2nd pass) | **96.5%** | $0.270 | 2.9 s | 16.8 s | 945 | 83% |
+
+**Headline:** NeuroRoute matches the full pipeline's accuracy (95.3% vs 95.3%)
+at **59% lower cost** and **77% lower latency**. It is
+21 points more accurate than either single-model pipeline.
+
+- **Where the accuracy comes from:** on private knowledge-base questions the single-model pipelines score
+  0% and 10%, while NeuroRoute scores 90%. The estimator
+  detects that the question is about the private docs and adds retrieval, while easy questions stay on the small model.
+- **Escalation is rare and targeted:** 67% of requests finish on the small model; only
+  14% need the L2 ensemble (mostly high-risk medical/legal/financial questions, which start there by policy).
+- **Calibrated confidence:** expected calibration error (ECE) of the fused confidence score is **0.045**.
+- **It learns:** on a second pass with the policy learned in the first, the share of requests answered at L0 rises from
+  67% to 81%, accuracy goes from 95.3% to 96.5%
+  and average latency drops by 12%. Shadow cost rose slightly (0.239 → 0.270 $/1k)
+  because by then GPT-OSS 120B had hit its free daily token cap, so the fallback chain served L2 with Qwen 3.8 27B,
+  whose published output price is about 3× higher. Every trace records which model actually answered.
+
+Method notes:
+- Strategies are interleaved per question, so free-tier daily quotas running out affect all strategies equally.
+- Latency excludes time spent queueing for free-tier rate limits; raw latency is kept in `eval/results/runs/*.jsonl`.
+- Shadow cost = real token counts × each model's published paid price.
+- Answers are graded by exact match, numeric tolerance or regex, plus an LLM rubric grader for open-ended answers.
+- Vision, voice and live-web questions are demonstrated in the app but are not part of this scored set.
 <!-- RESULTS:END -->
 
 ## Run locally

@@ -1,0 +1,193 @@
+{
+  "generated_at": "2026-12-01T14:01:56.782260+00:00",
+  "n_items": 86,
+  "mode": "balanced",
+  "strategies": [
+    {
+      "strategy": "adaptive",
+      "label": "NeuroRoute (adaptive)",
+      "n": 86,
+      "accuracy": 0.9534883720930233,
+      "avg_cost": 0.0002394290697674419,
+      "cost_per_1k": 0.23942906976744188,
+      "avg_latency_ms": 3304.136812791636,
+      "p95_latency_ms": 16393.11452500755,
+      "avg_tokens": 947.046511627907,
+      "escalation_rate": 0.011627906976744186,
+      "level_mix": {
+        "0": 0.6744,
+        "1": 0.1744,
+        "2": 0.1395,
+        "-1": 0.0116
+      }
+    },
+    {
+      "strategy": "fixed_small",
+      "label": "Fixed: small model",
+      "n": 86,
+      "accuracy": 0.7441860465116279,
+      "avg_cost": 6.117441860465115e-05,
+      "cost_per_1k": 0.06117441860465116,
+      "avg_latency_ms": 1751.9092104659433,
+      "p95_latency_ms": 3257.9446250100036,
+      "avg_tokens": 336.01162790697674,
+      "escalation_rate": 0.0,
+      "level_mix": {
+        "0": 1.0
+      }
+    },
+    {
+      "strategy": "fixed_large",
+      "label": "Fixed: large model",
+      "n": 86,
+      "accuracy": 0.7441860465116279,
+      "avg_cost": 0.00019445116279069767,
+      "cost_per_1k": 0.19445116279069766,
+      "avg_latency_ms": 809.2238616273922,
+      "p95_latency_ms": 1847.2433749932097,
+      "avg_tokens": 366.56976744186045,
+      "escalation_rate": 0.0,
+      "level_mix": {
+        "1": 1.0
+      }
+    },
+    {
+      "strategy": "fixed_full",
+      "label": "Fixed: full pipeline",
+      "n": 86,
+      "accuracy": 0.9534883720930233,
+      "avg_cost": 0.0005794395348837209,
+      "cost_per_1k": 0.5794395348837209,
+      "avg_latency_ms": 14561.054438373421,
+      "p95_latency_ms": 18629.543875014017,
+      "avg_tokens": 2254.453488372093,
+      "escalation_rate": 0.0,
+      "level_mix": {
+        "2": 1.0
+      }
+    },
+    {
+      "strategy": "adaptive_warm",
+      "label": "NeuroRoute (warm, 2nd pass)",
+      "n": 86,
+      "accuracy": 0.9651162790697675,
+      "avg_cost": 0.00027023953488372095,
+      "cost_per_1k": 0.27023953488372093,
+      "avg_latency_ms": 2913.9055488366216,
+      "p95_latency_ms": 16844.58189999678,
+      "avg_tokens": 945.1279069767442,
+      "escalation_rate": 0.011627906976744186,
+      "level_mix": {
+        "0": 0.814,
+        "2": 0.1279,
+        "1": 0.0465,
+        "-1": 0.0116
+      }
+    }
+  ],
+  "by_category": [
+    {
+      "category": "simple",
+      "adaptive": 1.0,
+      "fixed_small": 1.0,
+      "fixed_large": 1.0,
+      "fixed_full": 1.0,
+      "adaptive_warm": 1.0
+    },
+    {
+      "category": "factual",
+      "adaptive": 0.9285714285714286,
+      "fixed_small": 0.9285714285714286,
+      "fixed_large": 0.9285714285714286,
+      "fixed_full": 0.9285714285714286,
+      "adaptive_warm": 0.9285714285714286
+    },
+    {
+      "category": "kb",
+      "adaptive": 0.9,
+      "fixed_small": 0.0,
+      "fixed_large": 0.1,
+      "fixed_full": 0.9,
+      "adaptive_warm": 0.9
+    },
+    {
+      "category": "math",
+      "adaptive": 1.0,
+      "fixed_small": 0.9375,
+      "fixed_large": 0.9375,
+      "fixed_full": 0.9375,
+      "adaptive_warm": 1.0
+    },
+    {
+      "category": "reasoning",
+      "adaptive": 0.9,
+      "fixed_small": 1.0,
+      "fixed_large": 0.9,
+      "fixed_full": 1.0,
+      "adaptive_warm": 1.0
+    },
+    {
+      "category": "code",
+      "adaptive": 1.0,
+      "fixed_small": 1.0,
+      "fixed_large": 1.0,
+      "fixed_full": 1.0,
+      "adaptive_warm": 1.0
+    },
+    {
+      "category": "high_risk",
+      "adaptive": 1.0,
+      "fixed_small": 1.0,
+      "fixed_large": 1.0,
+      "fixed_full": 1.0,
+      "adaptive_warm": 1.0
+    },
+    {
+      "category": "creative",
+      "adaptive": 1.0,
+      "fixed_small": 1.0,
+      "fixed_large": 0.75,
+      "fixed_full": 1.0,
+      "adaptive_warm": 1.0
+    }
+  ],
+  "notes": [
+    "Shadow cost = real token usage \u00d7 published paid price per model (runs use free tiers).",
+    "Answers graded automatically: exact match / numeric tolerance / regex, and an LLM rubric grader for open-ended items.",
+    "Vision, voice and fresh-web requests are demonstrated live but not part of this scored set."
+  ],
+  "headline": {
+    "vs": "fixed_full",
+    "accuracy": 0.9534883720930233,
+    "baseline_accuracy": 0.9534883720930233,
+    "cost_reduction": 0.5867919681809607,
+    "latency_reduction": 0.7730839599030623
+  },
+  "calibration": [
+    {
+      "bin": "0.0\u20130.5",
+      "avg_conf": 0.4,
+      "accuracy": 1.0,
+      "n": 1
+    },
+    {
+      "bin": "0.7\u20130.8",
+      "avg_conf": 0.798,
+      "accuracy": 1.0,
+      "n": 1
+    },
+    {
+      "bin": "0.8\u20130.9",
+      "avg_conf": 0.867,
+      "accuracy": 1.0,
+      "n": 4
+    },
+    {
+      "bin": "0.9\u20131.0",
+      "avg_conf": 0.9821750000000001,
+      "accuracy": 0.95,
+      "n": 80
+    }
+  ],
+  "ece": 0.0454
+}
