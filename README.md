@@ -20,7 +20,7 @@ Input → Complexity Estimator → Graph Planner → Async Execution → Confide
 
 | Easy request | KB question | High-risk request |
 |---|---|---|
-| Small 8B model, fast-accept, **~0.3 s** | Hybrid RAG + 8B model + judge, **~1 s** | KB/web evidence + 2 models in parallel + verifier, **~4–6 s** |
+| Small 20B model, fast-accept, **~0.5 s** | Hybrid RAG + small model + judge, **~1–2 s** | KB/web evidence + 2 models in parallel + verifier, **~4–6 s** |
 
 Stack: React + TypeScript + React Flow frontend, FastAPI backend, Docker, and a Render Blueprint. It runs entirely on **free API tiers** (Groq, Google Gemini and OpenRouter).
 
@@ -30,7 +30,7 @@ Stack: React + TypeScript + React Flow frontend, FastAPI backend, Docker, and a 
 
 | Requirement | Implementation |
 |---|---|
-| ≥ 3 computational components / models | 10 models across 3 providers (Llama 3.1 8B, Llama 3.3 70B, GPT-OSS 20B/120B, Gemini 2.5 Flash/Flash-Lite, Llama 4 Scout vision, DeepSeek/Qwen via OpenRouter), plus Whisper, hybrid RAG, web search, Wikipedia, a calculator and a date tool. |
+| ≥ 3 computational components / models | 9 models across 3 providers (GPT-OSS 20B/120B and Qwen 3.8 27B vision on Groq; Gemini 3.5 Flash / 3.1 Flash-Lite; Nemotron 3 Ultra, Nemotron 3.5 Lightning and Gemma 4 31B via OpenRouter), plus Whisper, hybrid RAG, web search, Wikipedia, a calculator and a date tool. |
 | Dynamic routing | Per-request computation graph: the start level, retrieval source, tools, vision/speech and number of voters all depend on the input. |
 | Confidence estimation | Fused score from an LLM judge, ensemble agreement, evidence grounding, a hedging detector and tool backing. Calibration (ECE) is reported in the benchmark. |
 | Cost / latency tracking | Per-node latency, tokens and shadow cost, streamed live and stored per trace. Dashboard and timeline views. |
@@ -75,7 +75,7 @@ Thresholds depend on risk: 0.70 for low, 0.76 for medium and 0.82 for high.
 ### 5. Providers (`backend/app/providers/hub.py`, `backend/app/models.yaml`)
 - All three providers are called through their OpenAI-compatible APIs.
 - **Roles, not models:** each role (`small`, `medium`, `large`, `alt`, `judge`, `verifier`, `vision`, …) has a **fallback chain** across providers.
-- **Free-tier handling:** per-provider rate limiting, cooldowns after 429s, and automatic disabling of decommissioned models.
+- **Free-tier handling:** per-provider rate limiting, cooldowns after 429s, and automatic disabling of retired models. If every model of a role is down, the role borrows a model from a neighbouring role instead of failing (free tiers retire models often).
 - **Shadow cost:** tokens × each model's published *paid* price, so strategies can be compared fairly even though every call is free.
 
 ### 6. Private knowledge base (`backend/knowledge_base/`)
@@ -88,8 +88,8 @@ Thresholds depend on risk: 0.70 for low, 0.76 for medium and 0.82 for high.
 Run with `python -m eval.run`. The dataset is 86 questions: simple, factual, private-KB, math, reasoning, code, high-risk and creative. Answers are graded by exact match, numeric tolerance or regex, plus an LLM rubric grader for open-ended answers.
 
 Baselines:
-- **Fixed small:** 8B model for everything.
-- **Fixed large:** 70B model for everything.
+- **Fixed small:** GPT-OSS 20B for everything.
+- **Fixed large:** GPT-OSS 120B for everything.
 - **Fixed full pipeline:** KB + web retrieval + 2-model ensemble + verifier for everything.
 
 <!-- RESULTS:START -->

@@ -9,6 +9,7 @@ import asyncio
 import base64
 import logging
 import os
+import re
 import time
 from collections import deque
 from dataclasses import dataclass, field
@@ -107,7 +108,10 @@ class ModelHub:
                 vision=m.get("vision", False),
                 tools=m.get("tools", False),
             )
-        self.roles: dict[str, list[str]] = cfg["roles"]
+        roles = dict(cfg["roles"])
+        # roles to borrow from when every model of a role is unavailable (e.g. retired free models)
+        self.fallback_roles: list[str] = roles.pop("fallback", [])
+        self.roles: dict[str, list[str]] = roles
         self.embedding = cfg["embedding"]
         self.asr = cfg["asr"]
         self.limiters = {p: RateLimiter(v.get("rpm", 20)) for p, v in self.providers.items()}
@@ -128,8 +132,15 @@ class ModelHub:
             return False
         return self.cooldown.get(spec.key, 0) <= time.monotonic()
 
+    def _candidates(self, role: str) -> list[str]:
+        """The role's own chain, then models borrowed from the fallback roles (deduplicated)."""
+        out = list(self.roles[role])
+        for r in self.fallback_roles:
+            out += [k for k in self.roles.get(r, []) if k not in out]
+        return out
+
     def primary(self, role: str, exclude: set[str] | None = None) -> ModelSpec | None:
-        for k in self.roles.get(role, []):
+        for k in self._candidates(role) if role in self.roles else []:
             spec = self.models[k]
             if self.available(spec) and not (exclude and k in exclude):
                 return spec
@@ -171,27 +182,33 @@ class ModelHub:
         exclude: set[str] | None = None,
     ) -> LLMResult:
         errors: list[str] = []
-        candidates = [k for k in self.roles[role] if not exclude or k not in exclude]
-        if not any(self.available(self.models[k]) for k in candidates):
-            candidates = list(self.roles[role])  # better a duplicate model than no answer
+        candidates = self._candidates(role)
+        preferred = [k for k in candidates if not exclude or k not in exclude]
+        if any(self.available(self.models[k]) for k in preferred):
+            candidates = preferred  # otherwise: better a duplicate model than no answer
         for key in candidates:
             spec = self.models[key]
-            if not self.available(spec):
-                continue
             if needs_vision and not spec.vision:
+                continue
+            if not self.available(spec):
+                why = self.disabled.get(key)
+                errors.append(f"{spec.label}: {'unavailable (' + why[:60] + ')' if why else 'cooling down'}")
                 continue
             use_tools = tools if (tools and spec.tools) else None
             try:
                 res = await self._call(spec, messages, temperature, max_tokens, use_tools)
                 res.fallbacks = errors
+                if errors:
+                    log.info("role %s served by %s after: %s", role, spec.label, "; ".join(errors))
                 return res
             except RateLimited as e:
                 self.cooldown[key] = time.monotonic() + min(e.retry_after, 120)
                 errors.append(f"{spec.label}: rate limited")
             except ProviderError as e:
                 msg = str(e)
-                if msg.startswith("404") or "model_not_found" in msg or "decommissioned" in msg:
-                    self.disabled[key] = msg[:160]
+                if _is_gone(msg):
+                    self.disabled[key] = msg[:300]
+                    log.warning("disabling %s: %s", spec.label, msg[:300])
                 errors.append(f"{spec.label}: {msg[:160]}")
             except (httpx.HTTPError, asyncio.TimeoutError) as e:
                 errors.append(f"{spec.label}: {type(e).__name__}")
@@ -282,7 +299,10 @@ class ModelHub:
             if r.status_code >= 400:
                 raise ProviderError(f"embed {r.status_code} {r.text[:200]}")
             data = r.json()
-            vecs.extend(d["embedding"] for d in sorted(data["data"], key=lambda d: d["index"]))
+            items = data["data"]
+            if all("index" in d for d in items):  # Gemini's OpenAI-compatible endpoint omits "index"
+                items = sorted(items, key=lambda d: d["index"])
+            vecs.extend(d["embedding"] for d in items)
             tokens += sum(len(t) // 4 for t in batch)
         arr = np.asarray(vecs, dtype=np.float32)
         arr /= np.linalg.norm(arr, axis=1, keepdims=True) + 1e-9
@@ -340,13 +360,26 @@ def _approx_tokens(messages: list[dict]) -> int:
     return max(n, 1)
 
 
-def _strip_think(text: str) -> str:
-    # Some open models emit <think>...</think> blocks
-    if "<think>" in text:
-        import re
+_THINK = re.compile(r"<think>.*?</think>", re.S)
+_UNCLOSED_THINK = re.compile(r"^\s*<think>.*", re.S)
+# GPT-OSS sometimes leaks its internal browsing citations, e.g. "【1†L1-L3】"
+_OSS_CITATION = re.compile(r"【[^】]{0,40}】")
 
-        text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
-    return text
+
+def _is_gone(msg: str) -> bool:
+    """Errors meaning the model will never work for this key (retired, renamed, closed to new users)."""
+    m = msg.lower()
+    return (msg.startswith("404") or "model_not_found" in m or "decommissioned" in m
+            or "no longer available" in m or "does not exist" in m or "is not a valid model" in m
+            or "no endpoints found" in m and "data policy" not in m)
+
+
+def _strip_think(text: str) -> str:
+    # Some open models emit <think>...</think> blocks (occasionally unclosed when truncated)
+    if "<think>" in text:
+        text = _THINK.sub("", text)
+        text = _UNCLOSED_THINK.sub("", text)
+    return _OSS_CITATION.sub("", text)
 
 
 def decode_data_url(data_url: str) -> tuple[bytes, str]:

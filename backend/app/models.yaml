@@ -19,18 +19,7 @@ providers:
     rpm: 16
 
 models:
-  llama-8b:
-    provider: groq
-    id: llama-3.1-8b-instant
-    label: Llama 3.1 8B
-    price: [0.05, 0.08]
-    tools: true
-  llama-70b:
-    provider: groq
-    id: llama-3.3-70b-versatile
-    label: Llama 3.3 70B
-    price: [0.59, 0.79]
-    tools: true
+  # --- Groq (free tier as of Dec 2026: GPT-OSS + Qwen 3.8; Llama models were retired 2026-08-16)
   gpt-oss-20b:
     provider: groq
     id: openai/gpt-oss-20b
@@ -38,6 +27,7 @@ models:
     price: [0.075, 0.30]
     extra: {reasoning_effort: low}
     min_max_tokens: 1200
+    tools: true
   gpt-oss-120b:
     provider: groq
     id: openai/gpt-oss-120b
@@ -46,20 +36,34 @@ models:
     extra: {reasoning_effort: low}
     min_max_tokens: 2000
     tools: true
-  llama-4-scout:
+  qwen-27b:
     provider: groq
-    id: meta-llama/llama-4-scout-17b-16e-instruct
-    label: Llama 4 Scout (vision)
-    price: [0.11, 0.34]
+    id: qwen/qwen3.8-27b
+    label: Qwen 3.8 27B (vision)
+    price: [0.06, 1.96]
+    min_max_tokens: 2000
     vision: true
     tools: true
-  qwen3-32b:
-    provider: groq
-    id: qwen/qwen3-32b
-    label: Qwen3 32B
-    price: [0.29, 0.59]
-    extra: {reasoning_effort: none}
+  # --- Google Gemini (2.5 models are closed to new projects; 3.x is current)
   gemini-flash:
+    provider: gemini
+    id: gemini-3.5-flash
+    label: Gemini 3.5 Flash
+    price: [1.50, 9.00]
+    extra: {reasoning_effort: low}
+    min_max_tokens: 1500
+    vision: true
+    tools: true
+  gemini-lite:
+    provider: gemini
+    id: gemini-3.1-flash-lite
+    label: Gemini 3.1 Flash-Lite
+    price: [0.25, 1.50]
+    extra: {reasoning_effort: low}
+    min_max_tokens: 1200
+    vision: true
+    tools: true
+  gemini-flash-25:
     provider: gemini
     id: gemini-2.5-flash
     label: Gemini 2.5 Flash
@@ -67,28 +71,26 @@ models:
     extra: {reasoning_effort: none}
     vision: true
     tools: true
-  gemini-flash-lite:
-    provider: gemini
-    id: gemini-2.5-flash-lite
-    label: Gemini 2.5 Flash-Lite
-    price: [0.10, 0.40]
+  # --- OpenRouter free models
+  or-nemotron-ultra:
+    provider: openrouter
+    id: nvidia/nemotron-3-ultra-550b-a55b:free
+    label: Nemotron 3 Ultra 550B (OpenRouter)
+    price: [0.50, 2.15]
+    extra: {reasoning_effort: low}
+    min_max_tokens: 2000
+  or-nemotron-lightning:
+    provider: openrouter
+    id: nvidia/nemotron-3.5-lightning:free
+    label: Nemotron 3.5 Lightning (OpenRouter)
+    price: [0.07, 0.20]
+    min_max_tokens: 1200
+  or-gemma-31b:
+    provider: openrouter
+    id: google/gemma-4-31b-it:free
+    label: Gemma 4 31B (OpenRouter)
+    price: [0.20, 0.40]
     vision: true
-    tools: true
-  or-llama-70b:
-    provider: openrouter
-    id: meta-llama/llama-3.3-70b-instruct:free
-    label: Llama 3.3 70B (OpenRouter)
-    price: [0.59, 0.79]
-  or-deepseek:
-    provider: openrouter
-    id: deepseek/deepseek-chat-v3-0324:free
-    label: DeepSeek V3 (OpenRouter)
-    price: [0.27, 1.10]
-  or-qwen:
-    provider: openrouter
-    id: qwen/qwen3-235b-a22b:free
-    label: Qwen3 235B (OpenRouter)
-    price: [0.20, 0.60]
 
 embedding:
   provider: gemini
@@ -102,12 +104,14 @@ asr:
   price_per_hour: 0.04
 
 roles:
-  small: [llama-8b, gemini-flash-lite]
-  medium: [llama-70b, gpt-oss-120b, or-llama-70b, gemini-flash]
-  large: [gemini-flash, gpt-oss-120b, or-deepseek, llama-70b]
-  alt: [or-deepseek, or-qwen, qwen3-32b, gpt-oss-120b]
-  judge: [gpt-oss-20b, gemini-flash-lite, llama-8b]
-  verifier: [gpt-oss-120b, gemini-flash, llama-70b]
-  vision: [llama-4-scout, gemini-flash, gemini-flash-lite]
-  router: [llama-8b, gemini-flash-lite]
-  grader: [gemini-flash, gpt-oss-120b, llama-70b]   # benchmark grading only
+  small: [gpt-oss-20b, or-nemotron-lightning, gemini-lite]
+  medium: [gpt-oss-120b, qwen-27b, or-gemma-31b, gemini-flash]
+  large: [gemini-flash, or-nemotron-ultra, gemini-flash-25, gpt-oss-120b]
+  alt: [or-nemotron-ultra, qwen-27b, or-gemma-31b, gpt-oss-120b]
+  judge: [gpt-oss-20b, gemini-lite, or-nemotron-lightning]
+  verifier: [gpt-oss-120b, gemini-flash, or-nemotron-ultra]
+  vision: [qwen-27b, gemini-lite, or-gemma-31b, gemini-flash]
+  router: [gpt-oss-20b, gemini-lite, or-nemotron-lightning]
+  grader: [gemini-flash, gpt-oss-120b, or-nemotron-ultra]   # benchmark grading only
+  # last resort when every model of a role is down: borrow from these roles, in order
+  fallback: [medium, small, large, alt]

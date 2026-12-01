@@ -13,8 +13,8 @@ const STAGES = [
 ];
 
 const LEVELS = [
-  { l: 0, name: "L0 · Small model", body: "Fast 8B model. Gets KB passages / web evidence / calculator only if the estimator says the request needs them. Trivial low-risk requests are fast-accepted without a judge call." },
-  { l: 1, name: "L1 · Medium model + evidence", body: "70B-class model, retrieval added automatically (private KB via hybrid BM25+embeddings, or web + Wikipedia), tools enabled. The judge's notes from L0 are passed in." },
+  { l: 0, name: "L0 · Small model", body: "Fast small model (GPT-OSS 20B). Gets KB passages / web evidence / calculator only if the estimator says the request needs them. Trivial low-risk requests are fast-accepted without a judge call." },
+  { l: 1, name: "L1 · Medium model + evidence", body: "120B-class model, retrieval added automatically (private KB via hybrid BM25+embeddings, or web + Wikipedia), tools enabled. The judge's notes from L0 are passed in." },
   { l: 2, name: "L2 · Ensemble + verifier", body: "Two (Max mode: three) models from different families answer in parallel; a reasoning verifier cross-checks them, measures agreement and writes the final answer." },
 ];
 
