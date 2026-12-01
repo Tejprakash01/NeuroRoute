@@ -1,0 +1,113 @@
+# NeuroRoute model registry.
+# Every role lists candidate models in priority order; the hub falls back down the list
+# when a provider key is missing, a model is rate-limited, or a call fails.
+# Prices are USD per 1M tokens and are the providers' published *paid* prices. We run on
+# free tiers, so these produce a "shadow cost" used to compare routing strategies fairly.
+
+providers:
+  groq:
+    base_url: https://api.groq.com/openai/v1
+    key_env: GROQ_API_KEY
+    rpm: 28
+  gemini:
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai
+    key_env: GEMINI_API_KEY
+    rpm: 9
+  openrouter:
+    base_url: https://openrouter.ai/api/v1
+    key_env: OPENROUTER_API_KEY
+    rpm: 16
+
+models:
+  llama-8b:
+    provider: groq
+    id: llama-3.1-8b-instant
+    label: Llama 3.1 8B
+    price: [0.05, 0.08]
+    tools: true
+  llama-70b:
+    provider: groq
+    id: llama-3.3-70b-versatile
+    label: Llama 3.3 70B
+    price: [0.59, 0.79]
+    tools: true
+  gpt-oss-20b:
+    provider: groq
+    id: openai/gpt-oss-20b
+    label: GPT-OSS 20B
+    price: [0.075, 0.30]
+    extra: {reasoning_effort: low}
+    min_max_tokens: 1200
+  gpt-oss-120b:
+    provider: groq
+    id: openai/gpt-oss-120b
+    label: GPT-OSS 120B
+    price: [0.15, 0.60]
+    extra: {reasoning_effort: low}
+    min_max_tokens: 2000
+    tools: true
+  llama-4-scout:
+    provider: groq
+    id: meta-llama/llama-4-scout-17b-16e-instruct
+    label: Llama 4 Scout (vision)
+    price: [0.11, 0.34]
+    vision: true
+    tools: true
+  qwen3-32b:
+    provider: groq
+    id: qwen/qwen3-32b
+    label: Qwen3 32B
+    price: [0.29, 0.59]
+    extra: {reasoning_effort: none}
+  gemini-flash:
+    provider: gemini
+    id: gemini-2.5-flash
+    label: Gemini 2.5 Flash
+    price: [0.30, 2.50]
+    extra: {reasoning_effort: none}
+    vision: true
+    tools: true
+  gemini-flash-lite:
+    provider: gemini
+    id: gemini-2.5-flash-lite
+    label: Gemini 2.5 Flash-Lite
+    price: [0.10, 0.40]
+    vision: true
+    tools: true
+  or-llama-70b:
+    provider: openrouter
+    id: meta-llama/llama-3.3-70b-instruct:free
+    label: Llama 3.3 70B (OpenRouter)
+    price: [0.59, 0.79]
+  or-deepseek:
+    provider: openrouter
+    id: deepseek/deepseek-chat-v3-0324:free
+    label: DeepSeek V3 (OpenRouter)
+    price: [0.27, 1.10]
+  or-qwen:
+    provider: openrouter
+    id: qwen/qwen3-235b-a22b:free
+    label: Qwen3 235B (OpenRouter)
+    price: [0.20, 0.60]
+
+embedding:
+  provider: gemini
+  id: gemini-embedding-001
+  price: 0.15
+  dimensions: 768
+
+asr:
+  provider: groq
+  id: whisper-large-v3-turbo
+  price_per_hour: 0.04
+
+roles:
+  small: [llama-8b, gemini-flash-lite]
+  medium: [llama-70b, gpt-oss-120b, or-llama-70b, gemini-flash]
+  large: [gemini-flash, gpt-oss-120b, or-deepseek, llama-70b]
+  alt: [or-deepseek, or-qwen, qwen3-32b, gpt-oss-120b]
+  judge: [gpt-oss-20b, gemini-flash-lite, llama-8b]
+  verifier: [gpt-oss-120b, gemini-flash, llama-70b]
+  vision: [llama-4-scout, gemini-flash, gemini-flash-lite]
+  router: [llama-8b, gemini-flash-lite]
+  grader: [gemini-flash, gpt-oss-120b, llama-70b]   # benchmark grading only
