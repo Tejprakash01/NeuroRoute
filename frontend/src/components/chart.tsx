@@ -1,7 +1,7 @@
 // Chart tokens (validated categorical palette for the dark surface; see dataviz validator run).
 export const STRATEGY_COLOR: Record<string, string> = {
   adaptive: "#338ced",
-  adaptive_warm: "#338ced",
+  adaptive_warm: "#8a63d2",  // learned 2nd pass: own hue so it never shares a colour with the cold pass (validated dark+light)
   fixed_small: "#e76624",
   fixed_large: "#00a888",
   fixed_full: "#d28e05",
