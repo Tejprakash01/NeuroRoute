@@ -56,14 +56,11 @@ class Optimizer:
         for cat in (category, "*"):
             row = self._row(cat, level)
             if row is None:
-                db.execute("INSERT INTO bandit VALUES (?,?,?,?,?,?,?)",
-                           (cat, level, float(success), float(not success), cost, latency, 1))
+                db.upsert_bandit(cat, level, float(success), float(not success), cost, latency, 1)
             else:
-                db.execute(
-                    "UPDATE bandit SET success=?, failure=?, cost_ema=?, latency_ema=?, n=? WHERE category=? AND level=?",
-                    (row["success"] + success, row["failure"] + (not success),
-                     (1 - ALPHA) * row["cost_ema"] + ALPHA * cost,
-                     (1 - ALPHA) * row["latency_ema"] + ALPHA * latency, row["n"] + 1, cat, level))
+                db.upsert_bandit(cat, level, row["success"] + success, row["failure"] + (not success),
+                                 (1 - ALPHA) * row["cost_ema"] + ALPHA * cost,
+                                 (1 - ALPHA) * row["latency_ema"] + ALPHA * latency, row["n"] + 1)
 
     def table(self) -> dict:
         from app.core.estimator import CATEGORY_LABELS, LEVEL_CUTS, BASE_COMPLEXITY
@@ -103,12 +100,10 @@ class Optimizer:
             for l in c["levels"]:
                 if l["observations"]:
                     g = glob.get(l["level"], {})
-                    db.execute("INSERT OR REPLACE INTO bandit VALUES (?,?,?,?,?,?,?)",
-                               (c["category"], l["level"], l["success"], l["failure"],
-                                g.get("cost_ema", DEFAULT_COST[l["level"]]),
-                                g.get("latency_ema", DEFAULT_LATENCY[l["level"]]), l["observations"]))
+                    db.upsert_bandit(c["category"], l["level"], l["success"], l["failure"],
+                                     g.get("cost_ema", DEFAULT_COST[l["level"]]),
+                                     g.get("latency_ema", DEFAULT_LATENCY[l["level"]]), l["observations"])
         for lvl, g in glob.items():
             n = sum(l["observations"] for c in snap.get("categories", []) for l in c["levels"] if l["level"] == lvl)
-            db.execute("INSERT OR REPLACE INTO bandit VALUES (?,?,?,?,?,?,?)",
-                       ("*", lvl, 0, 0, g["cost_ema"], g["latency_ema"], max(n, 3)))
+            db.upsert_bandit("*", lvl, 0, 0, g["cost_ema"], g["latency_ema"], max(n, 3))
         return True

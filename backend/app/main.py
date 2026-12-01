@@ -38,6 +38,7 @@ async def lifespan(app: FastAPI):
     log.info("NeuroRoute ready. providers=%s kb=%s", hub.provider_status(), kb.stats())
     yield
     await hub.client.aclose()
+    db.close()
 
 
 app = FastAPI(title="NeuroRoute", version="1.0.0", lifespan=lifespan)
@@ -46,7 +47,8 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "providers": state["hub"].provider_status(), "kb": state["kb"].stats()}
+    return {"status": "ok", "providers": state["hub"].provider_status(), "kb": state["kb"].stats(),
+            "persistence": db.BACKEND}
 
 
 @app.get("/api/config")
@@ -104,7 +106,7 @@ def metrics(source: str = "ui"):
                            f"AVG(final_level) avg_level, AVG(levels_run) levels FROM traces {a_where} "
                            f"GROUP BY category", args)
     stops = db.query(f"SELECT stop_reason, COUNT(*) n FROM traces {a_where} GROUP BY stop_reason", args)
-    escal = db.query(f"SELECT AVG(levels_run > 1) rate FROM traces {a_where}", args)
+    escal = db.query(f"SELECT AVG(CASE WHEN levels_run > 1 THEN 1.0 ELSE 0.0 END) rate FROM traces {a_where}", args)
     recent = db.query(f"SELECT id, ts, query, strategy, category, final_level, levels_run, confidence, cost, "
                       f"latency_ms, stop_reason, models FROM traces {where} ORDER BY ts DESC LIMIT 60", args)
     for r in recent:

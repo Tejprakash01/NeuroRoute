@@ -42,6 +42,31 @@ def test_exact_tool_path(client):
     assert t["cost"] == 0
 
 
+def test_optimizer_learns_and_persists(client):
+    from app.core.optimizer import Optimizer
+
+    opt = Optimizer(seed=1)
+    opt.reset()
+    for _ in range(12):  # L0 keeps failing for math, L1 keeps succeeding
+        opt.update("math", 0, False, 0.00005, 800)
+        opt.update("math", 1, True, 0.001, 2000)
+    starts = [opt.choose_start("math", 0, 0, 2)[0] for _ in range(50)]
+    assert starts.count(1) > 40  # learned to skip L0 for math
+    table = client.get("/api/optimizer").json()
+    math = next(c for c in table["categories"] if c["category"] == "math")
+    assert math["preferred_start"] == 1 and math["levels"][0]["observations"] == 12
+    cost, _ = opt.estimate(1)
+    assert abs(cost - 0.001) < 1e-6
+    opt.reset()
+
+
+def test_metrics_endpoint(client):
+    client.post("/api/route/sync", json={"query": "12 * 12", "source": "test"})
+    m = client.get("/api/metrics?source=all").json()
+    assert any(s["strategy"] == "adaptive" for s in m["by_strategy"])
+    assert 0 <= m["escalation_rate"] <= 1
+
+
 def test_stream_events(client):
     with client.stream("POST", "/api/route", json={"query": "2^16", "source": "test"}) as r:
         body = "".join(r.iter_text())
