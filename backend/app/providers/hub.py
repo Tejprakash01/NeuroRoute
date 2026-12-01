@@ -74,8 +74,10 @@ class RateLimiter:
         self.calls: deque[float] = deque()
         self.lock = asyncio.Lock()
 
-    async def acquire(self, max_wait: float) -> None:
-        deadline = time.monotonic() + max_wait
+    async def acquire(self, max_wait: float) -> float:
+        """Wait for a free slot; returns the seconds spent waiting."""
+        start = time.monotonic()
+        deadline = start + max_wait
         while True:
             async with self.lock:
                 now = time.monotonic()
@@ -83,7 +85,7 @@ class RateLimiter:
                     self.calls.popleft()
                 if len(self.calls) < self.rpm:
                     self.calls.append(now)
-                    return
+                    return now - start
                 wait = 60 - (now - self.calls[0]) + 0.05
             if time.monotonic() + wait > deadline:
                 raise RateLimited("local rpm budget exhausted", wait)
@@ -114,7 +116,11 @@ class ModelHub:
         self.roles: dict[str, list[str]] = roles
         self.embedding = cfg["embedding"]
         self.asr = cfg["asr"]
+        # Groq and Gemini rate-limit each model separately; OpenRouter's free tier limits the whole key.
         self.limiters = {p: RateLimiter(v.get("rpm", 20)) for p, v in self.providers.items()}
+        self.model_limiters = {k: RateLimiter(self.providers[m.provider].get("rpm", 20)) for k, m in self.models.items()
+                               if self.providers[m.provider].get("per_model")}
+        self.wait_s = 0.0  # total time spent queueing for rate limits (benchmarks report latency without it)
         self.cooldown: dict[str, float] = {}
         self.disabled: dict[str, str] = {}  # model key -> reason (e.g. 404 model not found)
         self.patience = INTERACTIVE_PATIENCE
@@ -161,6 +167,9 @@ class ModelHub:
                 for k in keys
             ]
         return out
+
+    def _limiter(self, spec: ModelSpec) -> RateLimiter:
+        return self.model_limiters.get(spec.key) or self.limiters[spec.provider]
 
     def _headers(self, provider: str) -> dict:
         h = {"Authorization": f"Bearer {self.key_for(provider)}"}
@@ -227,7 +236,7 @@ class ModelHub:
             payload["tools"] = tools
             payload["tool_choice"] = "auto"
         for attempt in range(3):
-            await self.limiters[spec.provider].acquire(self.patience)
+            self.wait_s += await self._limiter(spec).acquire(self.patience)
             t0 = time.perf_counter()
             r = await self.client.post(
                 f"{prov['base_url']}/chat/completions", json=payload, headers=self._headers(spec.provider)
@@ -237,6 +246,7 @@ class ModelHub:
                 ra = _retry_after(r)
                 if ra <= self.patience and attempt < 2:
                     await asyncio.sleep(ra)
+                    self.wait_s += ra
                     continue
                 raise RateLimited(f"429 from {spec.provider}", ra)
             if r.status_code >= 500 and attempt < 1:
@@ -292,7 +302,7 @@ class ModelHub:
             payload = {"model": cfg["id"], "input": batch}
             if cfg.get("dimensions"):
                 payload["dimensions"] = cfg["dimensions"]
-            await self.limiters[prov].acquire(max(self.patience, 30))
+            self.wait_s += await self.limiters[prov].acquire(max(self.patience, 30))
             r = await self.client.post(
                 f"{self.providers[prov]['base_url']}/embeddings", json=payload, headers=self._headers(prov)
             )

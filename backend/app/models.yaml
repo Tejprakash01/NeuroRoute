@@ -8,11 +8,13 @@ providers:
   groq:
     base_url: https://api.groq.com/openai/v1
     key_env: GROQ_API_KEY
-    rpm: 28
+    rpm: 28          # per model (Groq free tier: 30 RPM per model)
+    per_model: true
   gemini:
     base_url: https://generativelanguage.googleapis.com/v1beta/openai
     key_env: GEMINI_API_KEY
-    rpm: 9
+    rpm: 9           # per model (Gemini free tier: 10-15 RPM per model)
+    per_model: true
   openrouter:
     base_url: https://openrouter.ai/api/v1
     key_env: OPENROUTER_API_KEY
@@ -104,14 +106,16 @@ asr:
   price_per_hour: 0.04
 
 roles:
-  small: [gpt-oss-20b, or-nemotron-lightning, gemini-lite]
-  medium: [gpt-oss-120b, qwen-27b, or-gemma-31b, gemini-flash]
-  large: [gemini-flash, or-nemotron-ultra, gemini-flash-25, gpt-oss-120b]
-  alt: [or-nemotron-ultra, qwen-27b, or-gemma-31b, gpt-oss-120b]
-  judge: [gpt-oss-20b, gemini-lite, or-nemotron-lightning]
-  verifier: [gpt-oss-120b, gemini-flash, or-nemotron-ultra]
-  vision: [qwen-27b, gemini-lite, or-gemma-31b, gemini-flash]
-  router: [gpt-oss-20b, gemini-lite, or-nemotron-lightning]
-  grader: [gemini-flash, gpt-oss-120b, or-nemotron-ultra]   # benchmark grading only
+  # ordered by measured speed with real keys (Dec 2026): Qwen 3.8 0.7 s, GPT-OSS 1.0-1.2 s,
+  # Gemini 2.5 Flash / 3.1 Flash-Lite ~2 s, OpenRouter Nemotron ~9 s, Gemini 3.5 Flash ~21 s
+  small: [gpt-oss-20b, gemini-lite, or-nemotron-lightning]
+  medium: [gpt-oss-120b, qwen-27b, gemini-flash-25, or-gemma-31b]
+  large: [gemini-flash-25, or-nemotron-ultra, gemini-flash, gpt-oss-120b]
+  alt: [qwen-27b, or-nemotron-ultra, gemini-lite, or-gemma-31b]
+  judge: [gpt-oss-20b, gemini-lite, qwen-27b]
+  verifier: [gpt-oss-120b, gemini-flash-25, qwen-27b]
+  vision: [qwen-27b, gemini-flash-25, gemini-lite, or-gemma-31b]
+  router: [gpt-oss-20b, gemini-lite, qwen-27b]
+  grader: [gemini-flash-25, gpt-oss-120b, qwen-27b]   # benchmark grading only
   # last resort when every model of a role is down: borrow from these roles, in order
   fallback: [medium, small, large, alt]

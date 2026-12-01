@@ -93,32 +93,59 @@ def load_cached(name: str) -> dict[str, dict]:
     return {r["id"]: r for r in rows}
 
 
-async def run_strategy(name: str, engine: Engine, hub: ModelHub, items: list[dict], mode: str) -> None:
-    RUNS.mkdir(parents=True, exist_ok=True)
-    cached = load_cached(name)
+async def run_one(name: str, it: dict, engine: Engine, hub: ModelHub, mode: str, f) -> None:
     strategy = "adaptive" if name.startswith("adaptive") else name
-    todo = [it for it in items if it["id"] not in cached]
-    print(f"\n=== {name}: {len(todo)} to run ({len(cached)} cached)")
-    with open(RUNS / f"{name}.jsonl", "a", encoding="utf-8") as f:
+    t0 = time.time()
+    waited = hub.wait_s
+    try:
+        tr = await engine.run_sync(RunRequest(query=it["query"], mode=mode, strategy=strategy,
+                                              learn=True, source="eval"))
+    except Exception as e:
+        print(f"  {name:13s} {it['id']} ERROR {str(e)[:120]} — skipped (rerun later)")
+        await asyncio.sleep(3)
+        return
+    queue_ms = (hub.wait_s - waited) * 1000
+    ok = await grade(it, tr["answer"], hub)
+    row = {"id": it["id"], "category": it["category"], "correct": ok, "answer": tr["answer"][:1500],
+           "cost": tr["cost"],
+           # free-tier rate-limit queueing is excluded so strategies are compared on compute time
+           "latency_ms": max(tr["latency_ms"] - queue_ms, 0.0), "raw_latency_ms": tr["latency_ms"],
+           "queue_ms": queue_ms, "tokens": tr["tokens"],
+           "confidence": tr["confidence"], "start_level": tr["start_level"],
+           "final_level": tr["final_level"], "levels_run": tr["levels_run"],
+           "stop_reason": tr["stop_reason"], "models": tr["models"], "pred_category": tr["category"]}
+    f.write(json.dumps(row) + "\n")
+    f.flush()
+    print(f"  {name:13s} {it['id']:4s} {'✓' if ok else '✗'} L{tr['start_level']}→L{tr['final_level']} "
+          f"{row['latency_ms']:7.0f}ms (+{queue_ms:5.0f} queued) ${tr['cost']:.5f} conf={tr['confidence']} "
+          f"[{', '.join(tr['models'])[:70]}] ({time.time()-t0:.1f}s)")
+
+
+async def run_strategies(names: list[str], engine: Engine, hub: ModelHub, items: list[dict], mode: str) -> None:
+    """Interleaved: each question goes through every strategy before the next question, so free-tier
+    daily quotas running out affect all strategies equally (instead of penalising whichever runs last).
+    adaptive_warm is a second pass over the whole set after the cold adaptive pass has learned."""
+    RUNS.mkdir(parents=True, exist_ok=True)
+    first = [n for n in names if n != "adaptive_warm"]
+    files = {n: open(RUNS / f"{n}.jsonl", "a", encoding="utf-8") for n in names}
+    try:
+        cached = {n: load_cached(n) for n in first}
+        todo = [it for it in items if any(it["id"] not in cached[n] for n in first)]
+        print(f"\n=== {', '.join(first)}: {len(todo)} questions to run")
         for i, it in enumerate(todo, 1):
-            t0 = time.time()
-            try:
-                tr = await engine.run_sync(RunRequest(query=it["query"], mode=mode, strategy=strategy,
-                                                      learn=True, source="eval"))
-            except Exception as e:
-                print(f"  [{i}/{len(todo)}] {it['id']} ERROR {str(e)[:120]} — skipped (rerun later)")
-                await asyncio.sleep(3)
-                continue
-            ok = await grade(it, tr["answer"], hub)
-            row = {"id": it["id"], "category": it["category"], "correct": ok, "answer": tr["answer"][:1500],
-                   "cost": tr["cost"], "latency_ms": tr["latency_ms"], "tokens": tr["tokens"],
-                   "confidence": tr["confidence"], "start_level": tr["start_level"],
-                   "final_level": tr["final_level"], "levels_run": tr["levels_run"],
-                   "stop_reason": tr["stop_reason"], "models": tr["models"], "pred_category": tr["category"]}
-            f.write(json.dumps(row) + "\n")
-            f.flush()
-            print(f"  [{i}/{len(todo)}] {it['id']:4s} {'✓' if ok else '✗'} L{tr['start_level']}→L{tr['final_level']} "
-                  f"{tr['latency_ms']:7.0f}ms ${tr['cost']:.5f} conf={tr['confidence']} ({time.time()-t0:.1f}s)")
+            print(f"[{i}/{len(todo)}] {it['id']} ({it['category']}): {it['query'][:70]}")
+            for n in first:
+                if it["id"] not in cached[n]:
+                    await run_one(n, it, engine, hub, mode, files[n])
+        if "adaptive_warm" in names:
+            done = load_cached("adaptive_warm")
+            warm = [it for it in items if it["id"] not in done]
+            print(f"\n=== adaptive_warm (second pass, learned policy): {len(warm)} to run")
+            for i, it in enumerate(warm, 1):
+                await run_one("adaptive_warm", it, engine, hub, mode, files["adaptive_warm"])
+    finally:
+        for f in files.values():
+            f.close()
 
 
 def summarize(items: list[dict]) -> dict:
@@ -198,7 +225,7 @@ def print_summary(out: dict) -> None:
 
 async def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--strategies", nargs="*", default=["adaptive", "fixed_small", "fixed_large", "fixed_full"])
+    ap.add_argument("--strategies", nargs="*", default=ORDER)
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--mode", default="balanced")
     ap.add_argument("--summary-only", action="store_true")
@@ -212,10 +239,9 @@ async def main():
         await kb.build_embeddings(hub)
         opt = Optimizer(seed=0)
         engine = Engine(hub, kb, Estimator(kb), opt)
-        for name in args.strategies:
-            if name == "adaptive" and not args.keep_optimizer and not load_cached("adaptive"):
-                opt.reset()
-            await run_strategy(name, engine, hub, items, args.mode)
+        if "adaptive" in args.strategies and not args.keep_optimizer and not load_cached("adaptive"):
+            opt.reset()
+        await run_strategies(args.strategies, engine, hub, items, args.mode)
         (RESULTS / "optimizer_state.json").write_text(json.dumps(opt.table(), indent=2), encoding="utf-8")
         await hub.client.aclose()
     print_summary(summarize(items))
