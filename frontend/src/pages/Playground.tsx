@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
-  AlertTriangle, ArrowUp, ChevronDown, ChevronRight, GitCompare, ImagePlus, Loader2, Mic, Plus, Square, X, Zap,
+  AlertTriangle, ArrowUp, GitCompare, ImagePlus, Loader2, Mic, Network, Plus, SlidersHorizontal, Square, X, Zap,
 } from "lucide-react";
 import { compressImage, fileToDataURL, postJSON } from "../api";
 import RunPanel from "../components/RunPanel";
@@ -71,7 +71,8 @@ export default function Playground() {
   const [recording, setRecording] = useState(false);
   const [preview, setPreview] = useState<Analysis | null>(null);
   const [turns, setTurns] = useState<Turn[]>([]);
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [inspect, setInspect] = useState<string | null>(null);  // turn whose pipeline is open
+  const [showSettings, setShowSettings] = useState(false);       // settings drawer on small screens
   const recRef = useRef<MediaRecorder | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const audioFileRef = useRef<HTMLInputElement>(null);
@@ -120,7 +121,6 @@ export default function Playground() {
       strategyLabel: STRATEGIES.find((s) => s.id === strat)!.label,
       baseLabel: compare ? STRATEGIES.find((s) => s.id === baseline)!.label : undefined,
     }]);
-    setExpanded(new Set([id]));  // the newest turn shows its live pipeline; older ones collapse
     main.start({ ...req, strategy: strat });
     if (compare) base.start({ ...req, strategy: baseline, force_level: null });
     else base.reset();
@@ -129,7 +129,7 @@ export default function Playground() {
 
   const newChat = () => {
     main.reset(); base.reset();
-    setTurns([]); setExpanded(new Set());
+    setTurns([]); setInspect(null);
   };
 
   const toggleRecord = async () => {
@@ -155,17 +155,27 @@ export default function Playground() {
     }
   };
 
-  const toggle = (id: string) =>
-    setExpanded((s) => {
-      const n = new Set(s);
-      n.has(id) ? n.delete(id) : n.add(id);
-      return n;
-    });
+  const inspected = turns.find((t) => t.id === inspect);
+  const stateOf = (t: Turn) => (t === live ? main.state : t.state!);
+  const baseOf = (t: Turn) => (t.baseLabel ? (t === live ? base.state : t.base) : undefined);
 
   return (
     <div className="space-y-4 pb-44">
       {/* settings bar */}
-      <Card className="p-3 flex flex-wrap items-center gap-2">
+      <div className="sm:hidden flex items-center gap-2">
+        <button onClick={() => setShowSettings(!showSettings)} aria-expanded={showSettings}
+          className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg ring-1 ${showSettings ? "ring-cyan-500/50 text-cyan-200 bg-cyan-500/10" : "ring-slate-800 text-slate-300"}`}>
+          <SlidersHorizontal size={14} /> Settings
+        </button>
+        <span className="min-w-0 text-[11px] text-slate-500 truncate">
+          {mode} · {force === "auto" ? "auto start" : `start L${force}`} · {compare ? `compare vs ${baseline.replace("fixed_", "")}` : STRATEGIES.find((s) => s.id === strategy)!.label}
+        </span>
+        <button onClick={newChat} disabled={busy || turns.length === 0}
+          className="ml-auto shrink-0 inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg ring-1 ring-slate-800 text-slate-300 disabled:opacity-40">
+          <Plus size={14} /> New
+        </button>
+      </div>
+      <Card className={`p-3 flex-wrap items-center gap-2 ${showSettings ? "flex" : "hidden"} sm:flex`}>
         <span className="text-xs text-slate-500">Budget</span>
         <Segmented value={mode} onChange={setMode} options={[
           { v: "eco", label: "Eco", title: "≤ $0.002, max L1" },
@@ -193,7 +203,7 @@ export default function Playground() {
           </select>
         )}
         <button onClick={newChat} disabled={busy || turns.length === 0}
-          className="ml-auto inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg ring-1 ring-slate-800 text-slate-300 hover:bg-slate-800 disabled:opacity-40">
+          className="ml-auto hidden sm:inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg ring-1 ring-slate-800 text-slate-300 hover:bg-slate-800 disabled:opacity-40">
           <Plus size={14} /> New chat
         </button>
       </Card>
@@ -222,34 +232,22 @@ export default function Playground() {
       ) : (
         <div className="space-y-5">
           {turns.map((t) => {
-            const isLive = t === live;
-            const st = isLive ? main.state : t.state!;
-            const bs = t.baseLabel ? (isLive ? base.state : t.base) : undefined;
+            const st = stateOf(t);
+            const bs = baseOf(t);
+            const open = () => setInspect(t.id);
             return (
               <div key={t.id} className="space-y-2">
                 <UserBubble turn={t} transcript={st.transcript} />
                 {bs ? (
                   <>
                     <div className="grid lg:grid-cols-2 gap-3">
-                      <AssistantBubble state={st} label={t.strategyLabel} accent />
-                      <AssistantBubble state={bs} label={t.baseLabel!} />
+                      <AssistantBubble state={st} label={t.strategyLabel} accent onInspect={open} />
+                      <AssistantBubble state={bs} label={t.baseLabel!} onInspect={open} />
                     </div>
                     <CompareSummary a={st} b={bs} />
                   </>
                 ) : (
-                  <AssistantBubble state={st} label={t.strategyLabel} accent />
-                )}
-                <button onClick={() => toggle(t.id)} className="ml-1 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-300">
-                  {expanded.has(t.id) ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                  {expanded.has(t.id) ? "Hide pipeline" : "Show pipeline, confidence and timeline"}
-                </button>
-                {expanded.has(t.id) && (
-                  bs ? (
-                    <div className="grid lg:grid-cols-2 gap-4">
-                      <RunPanel state={st} compact hideAnswer />
-                      <RunPanel state={bs} compact hideAnswer />
-                    </div>
-                  ) : <RunPanel state={st} hideAnswer />
+                  <AssistantBubble state={st} label={t.strategyLabel} accent onInspect={open} />
                 )}
               </div>
             );
@@ -258,9 +256,13 @@ export default function Playground() {
       )}
       <div ref={bottomRef} />
 
+      {inspected && (
+        <PipelineModal turn={inspected} state={stateOf(inspected)} base={baseOf(inspected)} onClose={() => setInspect(null)} />
+      )}
+
       {/* composer */}
-      <div className="fixed bottom-0 inset-x-0 z-20 bg-gradient-to-t from-[#070b16] via-[#070b16]/95 to-transparent pt-6 pb-4">
-        <div className="max-w-[1400px] mx-auto px-4">
+      <div className="fixed bottom-0 inset-x-0 z-10 bg-gradient-to-t from-[var(--bg)] via-[var(--bg)]/95 to-transparent pt-6 pb-4">
+        <div className="max-w-[1400px] mx-auto px-3 sm:px-4">
           <div className="rounded-2xl bg-slate-950 ring-1 ring-slate-800 focus-within:ring-cyan-500/60 p-2">
             {(image || audio) && (
               <div className="flex gap-3 items-center px-2 pt-1 pb-2">
@@ -295,12 +297,12 @@ export default function Playground() {
               }} />
               <button onClick={() => fileRef.current?.click()} title="Attach an image"
                 className="inline-flex items-center gap-1.5 text-xs text-slate-300 px-2 py-1.5 rounded-lg hover:bg-slate-800">
-                <ImagePlus size={15} /> Image
+                <ImagePlus size={16} /> <span className="hidden sm:inline">Image</span>
               </button>
               <button onClick={toggleRecord} onContextMenu={(e) => { e.preventDefault(); audioFileRef.current?.click(); }}
                 title="Click to record · right-click to upload a file"
                 className={`inline-flex items-center gap-1.5 text-xs px-2 py-1.5 rounded-lg ${recording ? "text-rose-300 bg-rose-500/10" : "text-slate-300 hover:bg-slate-800"}`}>
-                {recording ? <Square size={15} /> : <Mic size={15} />} {recording ? "Stop" : "Voice"}
+                {recording ? <Square size={16} /> : <Mic size={16} />} <span className="hidden sm:inline">{recording ? "Stop" : "Voice"}</span>
               </button>
               {preview && (
                 <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-slate-400 ml-1">
@@ -325,7 +327,7 @@ export default function Playground() {
 function UserBubble({ turn, transcript }: { turn: Turn; transcript?: string }) {
   return (
     <div className="flex justify-end">
-      <div className="max-w-[80%] rounded-2xl rounded-br-md bg-cyan-500/15 ring-1 ring-cyan-500/25 px-4 py-2.5 text-[15px] text-slate-100">
+      <div className="max-w-[92%] sm:max-w-[80%] rounded-2xl rounded-br-md bg-cyan-500/15 ring-1 ring-cyan-500/25 px-4 py-2.5 text-[15px] text-slate-100">
         {turn.image && <img src={turn.image} className="h-28 rounded-lg mb-2 border border-slate-700" />}
         {turn.query && <div className="whitespace-pre-wrap break-words">{turn.query}</div>}
         {turn.audio && (
@@ -336,15 +338,23 @@ function UserBubble({ turn, transcript }: { turn: Turn; transcript?: string }) {
   );
 }
 
-function AssistantBubble({ state, label, accent = false }: { state: RunState; label: string; accent?: boolean }) {
+function AssistantBubble({ state, label, accent = false, onInspect }: {
+  state: RunState; label: string; accent?: boolean; onInspect: () => void;
+}) {
   const t = state.trace;
   const running = state.status === "running";
   const nodes = state.order.map((id) => state.nodes[id]);
   const current = [...nodes].reverse().find((n) => n.status === "running");
   return (
     <div className="flex">
-      <div className={`w-full rounded-2xl rounded-bl-md bg-slate-900/80 ring-1 ${accent ? "ring-slate-700" : "ring-slate-800"} px-4 py-3`}>
-        <div className={`text-[11px] font-semibold mb-1.5 ${accent ? "text-cyan-300" : "text-slate-400"}`}>{label}</div>
+      <div className={`w-full min-w-0 rounded-2xl rounded-bl-md bg-slate-900/80 ring-1 ${accent ? "ring-slate-700" : "ring-slate-800"} px-3.5 sm:px-4 py-3`}>
+        <div className="flex items-center gap-2 mb-1.5">
+          <div className={`text-[11px] font-semibold truncate ${accent ? "text-cyan-300" : "text-slate-400"}`}>{label}</div>
+          <button onClick={onInspect} title="Show how this answer was produced"
+            className="ml-auto shrink-0 inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-md ring-1 ring-slate-700 text-slate-400 hover:text-slate-100 hover:bg-slate-800">
+            <Network size={12} /> Pipeline
+          </button>
+        </div>
         {t ? (
           <>
             <div className="prose-nr text-slate-200 break-words">
@@ -402,6 +412,49 @@ function CompareSummary({ a, b }: { a: RunState; b: RunState }) {
         <span className={latSave >= 0 ? "text-emerald-300" : "text-rose-300"}>({pct(latSave)} {latSave >= 0 ? "faster" : "slower"})</span>
       </span>
       <span>Models <span className="font-mono text-slate-200">{a.trace.models.length} vs {b.trace.models.length}</span></span>
+    </div>
+  );
+}
+
+function PipelineModal({ turn, state, base, onClose }: {
+  turn: Turn; state: RunState; base?: RunState; onClose: () => void;
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-40 flex items-stretch sm:items-center justify-center sm:p-6" role="dialog" aria-modal="true">
+      <div className="absolute inset-0 bg-[var(--overlay)] backdrop-blur-sm" onClick={onClose} />
+      <div className="relative w-full sm:max-w-[1300px] max-h-full sm:max-h-[92vh] overflow-y-auto sm:rounded-2xl bg-[var(--bg)] ring-1 ring-slate-800 shadow-2xl">
+        <div className="sticky top-0 z-10 flex items-center gap-3 px-4 py-3 border-b border-slate-800 bg-[var(--header)] backdrop-blur">
+          <Network size={16} className="text-cyan-300 shrink-0" />
+          <div className="min-w-0">
+            <div className="text-sm font-semibold">How this answer was produced</div>
+            <div className="text-xs text-slate-400 truncate">{turn.query || "(media)"}</div>
+          </div>
+          <button onClick={onClose} aria-label="Close" className="ml-auto p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800">
+            <X size={18} />
+          </button>
+        </div>
+        <div className="p-3 sm:p-4">
+          {base ? (
+            <div className="grid lg:grid-cols-2 gap-4">
+              <div className="min-w-0">
+                <div className="mb-2 text-sm font-semibold text-cyan-300">{turn.strategyLabel}</div>
+                <RunPanel state={state} compact hideAnswer />
+              </div>
+              <div className="min-w-0">
+                <div className="mb-2 text-sm font-semibold text-slate-300">{turn.baseLabel}</div>
+                <RunPanel state={base} compact hideAnswer />
+              </div>
+            </div>
+          ) : <RunPanel state={state} hideAnswer />}
+        </div>
+      </div>
     </div>
   );
 }

@@ -36,7 +36,7 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-semibold">Live routing dashboard</h2>
         <div className="ml-auto flex items-center gap-2">
           <select value={source} onChange={(e) => { setSource(e.target.value as any); setPage(0); }} className="text-xs bg-slate-900 ring-1 ring-slate-800 rounded-lg px-2 py-1.5">
@@ -82,7 +82,7 @@ export default function Dashboard() {
               <BarChart data={m.by_category} barCategoryGap="28%">
                 <CartesianGrid vertical={false} {...GRID} />
                 <XAxis dataKey="category" {...AXIS} tickLine={false} />
-                <YAxis {...AXIS} tickLine={false} axisLine={false} tickFormatter={(v) => `${(v / 1000).toFixed(1)}s`} />
+                <YAxis {...AXIS} tickLine={false} axisLine={false} tickFormatter={(v) => fmtMs(v)} />
                 <Tooltip cursor={{ fill: "rgba(148,163,184,0.06)" }} content={<TooltipBox fmt={(v: number) => fmtMs(v)} />} />
                 <Bar dataKey="latency" name="avg latency" fill="#338ced" radius={[4, 4, 0, 0]} />
               </BarChart>
@@ -148,7 +148,7 @@ export default function Dashboard() {
                     {c.levels.map((l) => (
                       <td key={l.level} className="py-1">
                         <div className="inline-flex items-center gap-2 font-mono text-xs rounded-md px-2 py-1"
-                          style={{ background: `rgba(51,140,237,${0.08 + l.p_sufficient * 0.45})`, color: "#e2e8f0" }}>
+                          style={{ background: `rgba(51,140,237,${0.08 + l.p_sufficient * 0.45})`, color: "var(--text)" }}>
                           {l.p_sufficient.toFixed(2)} <span className="text-slate-400">({l.observations})</span>
                         </div>
                       </td>

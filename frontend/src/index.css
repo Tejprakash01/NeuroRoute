@@ -1,12 +1,106 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
-:root {
+/* ---------------------------------------------------------------- theme tokens
+   Components are written with Tailwind's slate/accent utilities for the dark theme.
+   The light theme re-maps those palette variables (slate scale inverted, pastel text
+   accents swapped for their dark shades), so every component switches without per-class
+   overrides. Non-Tailwind surfaces use the tokens below. */
+:root,
+:root[data-theme="dark"] {
   color-scheme: dark;
+  --bg: #070b16;
+  --header: rgba(7, 11, 22, 0.85);
+  --card: rgba(15, 23, 42, 0.72);
+  --card-border: rgba(51, 65, 85, 0.6);
+  --card-solid: #0f172a;
+  --graph-bg: #080d1a;
+  --node-bg: #0b1222;
+  --grid-dot: rgba(148, 163, 184, 0.09);
+  --flow-dot: #1e293b;
+  --edge: #64748b;
+  --edge-idle: #334155;
+  --text: #e2e8f0;
+  --strong: #f8fafc;
+  --code-bg: rgba(51, 65, 85, 0.5);
+  --pre-bg: #0b1222;
+  --line: #334155;
+  --link: #67e8f9;
+  --scroll: #1e293b;
+  --chart-label: #cbd5e1;
+  --chart-axis: #94a3b8;
+  --chart-grid: #1e293b;
+  --lvl-tool: #fbbf24;
+  --lvl-0: #34d399;
+  --lvl-1: #38bdf8;
+  --lvl-2: #a78bfa;
+  --overlay: rgba(2, 6, 15, 0.7);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f4f6fa;
+  --header: rgba(255, 255, 255, 0.85);
+  --card: rgba(255, 255, 255, 0.9);
+  --card-border: rgba(203, 213, 225, 0.9);
+  --card-solid: #ffffff;
+  --graph-bg: #f8fafc;
+  --node-bg: #ffffff;
+  --grid-dot: rgba(100, 116, 139, 0.14);
+  --flow-dot: #cbd5e1;
+  --edge: #94a3b8;
+  --edge-idle: #cbd5e1;
+  --text: #0f172a;
+  --strong: #020617;
+  --code-bg: rgba(226, 232, 240, 0.9);
+  --pre-bg: #f1f5f9;
+  --line: #cbd5e1;
+  --link: #0e7490;
+  --scroll: #cbd5e1;
+  --chart-label: #334155;
+  --chart-axis: #475569;
+  --chart-grid: #e2e8f0;
+  --lvl-tool: #b45309;
+  --lvl-0: #047857;
+  --lvl-1: #0369a1;
+  --lvl-2: #6d28d9;
+  --overlay: rgba(15, 23, 42, 0.35);
+  --color-slate-50: oklch(12.9% 0.042 264.695);
+  --color-slate-100: oklch(20.8% 0.042 265.755);
+  --color-slate-200: oklch(27.9% 0.041 260.031);
+  --color-slate-300: oklch(37.2% 0.044 257.287);
+  --color-slate-400: oklch(44.6% 0.043 257.281);
+  --color-slate-600: oklch(70.4% 0.04 256.788);
+  --color-slate-700: oklch(86.9% 0.022 252.894);
+  --color-slate-800: oklch(92.9% 0.013 255.508);
+  --color-slate-900: oklch(96.8% 0.007 247.896);
+  --color-slate-950: oklch(98.4% 0.003 247.858);
+  --color-cyan-200: oklch(45% 0.085 224.283);
+  --color-cyan-300: oklch(52% 0.105 223.128);
+  --color-cyan-400: oklch(60.9% 0.126 221.723);
+  --color-emerald-200: oklch(43.2% 0.095 166.913);
+  --color-emerald-300: oklch(50.8% 0.118 165.612);
+  --color-emerald-400: oklch(59.6% 0.145 163.225);
+  --color-amber-200: oklch(47.3% 0.137 46.201);
+  --color-amber-300: oklch(55.5% 0.163 48.998);
+  --color-amber-400: oklch(66.6% 0.179 58.318);
+  --color-rose-200: oklch(45.5% 0.188 13.697);
+  --color-rose-300: oklch(51.4% 0.222 16.935);
+  --color-rose-400: oklch(58.6% 0.253 17.585);
+  --color-violet-200: oklch(43.2% 0.232 292.759);
+  --color-violet-300: oklch(49.1% 0.27 292.581);
+  --color-violet-400: oklch(54.1% 0.281 293.009);
+  --color-sky-200: oklch(44.3% 0.11 240.79);
+  --color-sky-300: oklch(50% 0.134 242.749);
+  --color-sky-400: oklch(58.8% 0.158 241.966);
+  --color-cyan-500: oklch(60.9% 0.126 221.723);
+  --color-white: oklch(20.8% 0.042 265.755);
 }
 
 html,
@@ -17,20 +111,21 @@ body,
 
 body {
   margin: 0;
-  background: #070b16;
-  color: #e2e8f0;
+  background: var(--bg);
+  color: var(--text);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  transition: background-color 0.2s ease;
 }
 
 .bg-grid {
-  background-image: radial-gradient(rgba(148, 163, 184, 0.09) 1px, transparent 1px);
+  background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
   background-size: 22px 22px;
 }
 
 .card {
-  background: rgba(15, 23, 42, 0.72);
-  border: 1px solid rgba(51, 65, 85, 0.6);
+  background: var(--card);
+  border: 1px solid var(--card-border);
   border-radius: 14px;
   backdrop-filter: blur(6px);
 }
@@ -38,19 +133,20 @@ body {
 .prose-nr {
   line-height: 1.65;
   font-size: 0.925rem;
+  overflow-wrap: anywhere;
 }
 .prose-nr p { margin: 0.5em 0; }
 .prose-nr ul { list-style: disc; padding-left: 1.3em; margin: 0.4em 0; }
 .prose-nr ol { list-style: decimal; padding-left: 1.3em; margin: 0.4em 0; }
 .prose-nr li { margin: 0.2em 0; }
 .prose-nr h1, .prose-nr h2, .prose-nr h3 { font-weight: 600; margin: 0.8em 0 0.3em; }
-.prose-nr code { font-family: var(--font-mono); font-size: 0.85em; background: rgba(51,65,85,.5); padding: 0.1em 0.35em; border-radius: 4px; }
-.prose-nr pre { background: #0b1222; border: 1px solid #1e293b; border-radius: 8px; padding: 0.8em; overflow-x: auto; margin: 0.6em 0; }
-.prose-nr pre code { background: none; padding: 0; }
-.prose-nr strong { color: #f8fafc; }
-.prose-nr table { border-collapse: collapse; margin: .6em 0; font-size: .85em; }
-.prose-nr th, .prose-nr td { border: 1px solid #334155; padding: .3em .6em; }
-.prose-nr a { color: #67e8f9; text-decoration: underline; }
+.prose-nr code { font-family: var(--font-mono); font-size: 0.85em; background: var(--code-bg); padding: 0.1em 0.35em; border-radius: 4px; }
+.prose-nr pre { background: var(--pre-bg); border: 1px solid var(--line); border-radius: 8px; padding: 0.8em; overflow-x: auto; margin: 0.6em 0; max-width: 100%; }
+.prose-nr pre code { background: none; padding: 0; overflow-wrap: normal; }
+.prose-nr strong { color: var(--strong); }
+.prose-nr table { border-collapse: collapse; margin: .6em 0; font-size: .85em; display: block; overflow-x: auto; max-width: 100%; }
+.prose-nr th, .prose-nr td { border: 1px solid var(--line); padding: .3em .6em; }
+.prose-nr a { color: var(--link); text-decoration: underline; }
 
 @keyframes pulse-ring {
   0% { box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.55); }
@@ -61,6 +157,16 @@ body {
 .react-flow__attribution { display: none; }
 .react-flow__edge-text { font-size: 10px; }
 
+/* charts: axis/grid colours follow the theme (CSS beats SVG presentation attributes) */
+.recharts-cartesian-axis-line,
+.recharts-cartesian-axis-tick-line { stroke: var(--line); }
+.recharts-cartesian-axis-tick-value { fill: var(--chart-axis); }
+.recharts-cartesian-grid line { stroke: var(--chart-grid); }
+.recharts-scatter-symbol path, .recharts-symbols { stroke: var(--card-solid); }
+
 ::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 8px; }
+::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; }

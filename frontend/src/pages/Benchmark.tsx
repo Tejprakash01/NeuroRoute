@@ -69,8 +69,8 @@ export default function Benchmark() {
                   { name: "avg latency", value: fmtMs(payload[0].payload.avg_latency_ms) },
                 ]} />) : null} />
               <Scatter data={pts}>
-                {pts.map((p) => <Cell key={p.strategy} fill={STRATEGY_COLOR[p.strategy]} stroke="#0f172a" strokeWidth={2} />)}
-                <LabelList dataKey="label" position="top" offset={10} style={{ fill: "#cbd5e1", fontSize: 11 }} />
+                {pts.map((p) => <Cell key={p.strategy} fill={STRATEGY_COLOR[p.strategy]} stroke="var(--card-solid)" strokeWidth={2} />)}
+                <LabelList dataKey="label" position="top" offset={10} style={{ fill: "var(--chart-label)", fontSize: 11 }} />
               </Scatter>
             </ScatterChart>
           </ResponsiveContainer>
@@ -82,12 +82,12 @@ export default function Benchmark() {
           <ResponsiveContainer width="100%" height={280}>
             <BarChart data={strategies} layout="vertical" margin={{ left: 20, right: 50 }} barCategoryGap="30%">
               <CartesianGrid horizontal={false} {...GRID} />
-              <XAxis type="number" {...AXIS} tickFormatter={(v) => `${(v / 1000).toFixed(1)}s`} />
+              <XAxis type="number" {...AXIS} tickFormatter={(v) => fmtMs(v)} />
               <YAxis type="category" dataKey="label" width={130} {...AXIS} tickLine={false} />
               <Tooltip cursor={{ fill: "rgba(148,163,184,0.06)" }} content={<TooltipBox fmt={(v: number) => fmtMs(v)} />} />
               <Bar dataKey="avg_latency_ms" name="avg latency" radius={[0, 4, 4, 0]}>
                 {strategies.map((r) => <Cell key={r.strategy} fill={STRATEGY_COLOR[r.strategy]} />)}
-                <LabelList dataKey="avg_latency_ms" position="right" formatter={(v: number) => fmtMs(v)} style={{ fill: "#cbd5e1", fontSize: 11 }} />
+                <LabelList dataKey="avg_latency_ms" position="right" formatter={(v: number) => fmtMs(v)} style={{ fill: "var(--chart-label)", fontSize: 11 }} />
               </Bar>
             </BarChart>
           </ResponsiveContainer>

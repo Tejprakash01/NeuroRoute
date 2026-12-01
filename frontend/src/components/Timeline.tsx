@@ -14,7 +14,7 @@ export default function Timeline({ nodes, total }: { nodes: NodeRec[]; total: nu
         const color = KIND_STYLE[n.kind]?.color ?? "#a78bfa";
         return (
           <div key={n.id} className="flex items-center gap-2 text-[11px]">
-            <div className="w-36 shrink-0 truncate text-slate-400" title={n.label}>{n.label}</div>
+            <div className="w-24 sm:w-36 shrink-0 truncate text-slate-400" title={n.label}>{n.label}</div>
             <div className="relative flex-1 h-4 rounded bg-slate-800/50">
               <div
                 className={`absolute top-0 h-4 rounded ${n.status === "running" ? "animate-pulse" : ""}`}
@@ -27,7 +27,7 @@ export default function Timeline({ nodes, total }: { nodes: NodeRec[]; total: nu
           </div>
         );
       })}
-      <div className="flex justify-between pl-38 pr-18 text-[10px] font-mono text-slate-600">
+      <div className="flex justify-between pl-26 sm:pl-38 pr-18 text-[10px] font-mono text-slate-600">
         <span>0</span>
         <span>{fmtMs(span / 2)}</span>
         <span>{fmtMs(span)}</span>

@@ -40,14 +40,14 @@ export default function Architecture() {
     <div className="space-y-4">
       <Card className="p-5">
         <SectionTitle>Architecture</SectionTitle>
-        <div className="flex flex-wrap items-stretch gap-2">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch gap-2">
           {STAGES.map((s, i) => (
-            <div key={s.t} className="flex items-center gap-2">
-              <div className="rounded-xl border px-3 py-2.5 w-[170px] bg-slate-950/60" style={{ borderColor: `${s.c}66` }}>
+            <div key={s.t} className="flex flex-col sm:flex-row items-center gap-2">
+              <div className="rounded-xl border px-3 py-2.5 w-full sm:w-[170px] bg-slate-950/60" style={{ borderColor: `${s.c}66` }}>
                 <div className="text-sm font-semibold" style={{ color: s.c }}>{s.t}</div>
                 <div className="text-[11px] text-slate-400 mt-0.5 leading-snug">{s.d}</div>
               </div>
-              {i < STAGES.length - 1 && <ArrowRight size={16} className="text-slate-600 shrink-0" />}
+              {i < STAGES.length - 1 && <ArrowRight size={16} className="text-slate-600 shrink-0 rotate-90 sm:rotate-0" />}
             </div>
           ))}
         </div>

@@ -68,7 +68,8 @@ export function kindIcon(kind: NodeKind, id?: string) {
 
 export const LEVEL_TONE: Record<number, keyof typeof TONES> = { [-1]: "amber", 0: "emerald", 1: "sky", 2: "violet" };
 export const LEVEL_SHORT: Record<number, string> = { [-1]: "Tool", 0: "L0", 1: "L1", 2: "L2" };
-export const LEVEL_COLOR: Record<number, string> = { [-1]: "#fbbf24", 0: "#34d399", 1: "#38bdf8", 2: "#a78bfa" };
+// CSS variables so level colours keep contrast in both themes (see index.css)
+export const LEVEL_COLOR: Record<number, string> = { [-1]: "var(--lvl-tool)", 0: "var(--lvl-0)", 1: "var(--lvl-1)", 2: "var(--lvl-2)" };
 
 export const fmtMs = (ms?: number | null) =>
   ms == null ? "—" : ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(2)} s`;
