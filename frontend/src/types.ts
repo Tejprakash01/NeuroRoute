@@ -113,4 +113,5 @@ export interface RunRequest {
   strategy: Strategy;
   force_level?: number | null;
   learn?: boolean;
+  history?: { role: "user" | "assistant"; content: string }[];
 }

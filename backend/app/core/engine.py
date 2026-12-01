@@ -56,8 +56,29 @@ STRATEGIES = {
 }
 
 
+class ChatTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str
+
+
+# Conversation memory is deliberately small: only the last few turns, each truncated, so follow-ups
+# can be resolved ("and when do they expire?") without inflating every call's token cost.
+HISTORY_TURNS = 4            # messages kept (2 user/assistant exchanges)
+HISTORY_CHARS = {"user": 200, "assistant": 350}
+
+
+def format_history(turns: list[ChatTurn]) -> str:
+    lines = []
+    for t in turns[-HISTORY_TURNS:]:
+        text = " ".join(t.content.split())
+        cap = HISTORY_CHARS[t.role]
+        lines.append(f"{t.role.upper()}: {text[:cap] + ('…' if len(text) > cap else '')}")
+    return "\n".join(lines)
+
+
 class RunRequest(BaseModel):
     query: str = ""
+    history: list[ChatTurn] = []  # earlier turns of the chat (client sends the last few)
     image: str | None = None  # data URL
     audio: str | None = None  # data URL
     mode: Literal["eco", "balanced", "max"] = "balanced"
@@ -97,6 +118,7 @@ class Run:
         self.nodes: list[dict] = []
         self.level_cost: dict[int, float] = {}
         self.cache: dict[str, Any] = {}
+        self.history = ""  # compact transcript of earlier chat turns (see format_history)
 
     def ms(self) -> float:
         return round((time.perf_counter() - self.t0) * 1000, 1)
@@ -228,6 +250,12 @@ class Engine:
             query = "Describe this image in detail."
         if not query:
             raise ValueError("Empty request")
+        raw_query = query
+        run.history = format_history(req.history)
+        prev_user = next((t.content for t in reversed(req.history) if t.role == "user"), "")
+        if prev_user and len(query.split()) < 12:
+            # short follow-up: give the estimator, retrieval and the judge the previous question too
+            query = f"{query}\n(Follow-up to: {' '.join(prev_user.split())[:200]})"
 
         async def estimate():
             a = await self.estimator.analyze(query, has_image, bool(req.audio), self.hub)
@@ -239,7 +267,7 @@ class Engine:
 
         # ---- zero-LLM fast path: pure arithmetic goes straight to the calculator
         if policy.fast_paths and not has_image:
-            direct = calculator.try_direct(query)
+            direct = calculator.try_direct(raw_query)
             if direct:
                 expr, val = direct
                 await run.emit("route", start_level=-1, max_level=-1, threshold=0.0, budget=mode, bandit=[],
@@ -487,7 +515,9 @@ class Engine:
         system = ANSWER_SYSTEM + (HIGH_RISK_ADDENDUM if an.risk == "high" else "")
         if issues:
             system += ESCALATION_ADDENDUM.format(issues=issues)
-        user = (f"CONTEXT:\n{context}\n\n" if context else "") + f"QUESTION: {query}"
+        history = (f"CONVERSATION SO FAR (only to resolve references):\n{run.history}\n\n"
+                   if run.history else "")
+        user = history + (f"CONTEXT:\n{context}\n\n" if context else "") + f"QUESTION: {query}"
         role_label = {"small": "Small LLM", "medium": "Medium LLM", "large": "Large LLM", "alt": "Alt LLM"}[role]
 
         async def fn():

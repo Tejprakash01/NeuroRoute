@@ -24,7 +24,9 @@ const NEED_LABEL: Record<string, string> = {
   vision: "Vision", audio: "Speech",
 };
 
-export default function RunPanel({ state, compact = false }: { state: RunState; compact?: boolean }) {
+export default function RunPanel({ state, compact = false, hideAnswer = false }: {
+  state: RunState; compact?: boolean; hideAnswer?: boolean;
+}) {
   const running = state.status === "running";
   useTicker(running);
   const nodes = state.order.map((id) => state.nodes[id]);
@@ -74,7 +76,7 @@ export default function RunPanel({ state, compact = false }: { state: RunState; 
       )}
 
       <div className={compact ? "space-y-3" : "grid lg:grid-cols-5 gap-3"}>
-        <Card className={`p-4 ${compact ? "" : "lg:col-span-3"}`}>
+        {!hideAnswer && <Card className={`p-4 ${compact ? "" : "lg:col-span-3"}`}>
           <SectionTitle right={t && <span className="text-[11px] text-slate-500 font-mono truncate max-w-[60%]">{t.models.join(" · ")}</span>}>
             Answer
           </SectionTitle>
@@ -109,10 +111,10 @@ export default function RunPanel({ state, compact = false }: { state: RunState; 
               </ol>
             </div>
           )}
-        </Card>
+        </Card>}
 
         {!compact && (
-          <div className="lg:col-span-2 space-y-3">
+          <div className={hideAnswer ? "lg:col-span-5 grid md:grid-cols-3 gap-3 items-start" : "lg:col-span-2 space-y-3"}>
             {a && (
               <Card className="p-4">
                 <SectionTitle right={<span className="text-[11px] font-mono text-slate-500">{fmtMs(a.latency_ms)}</span>}>Complexity estimate</SectionTitle>

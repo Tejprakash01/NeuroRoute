@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { GitCompare, ImagePlus, Mic, Play, Square, X, Zap } from "lucide-react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import {
+  AlertTriangle, ArrowUp, ChevronDown, ChevronRight, GitCompare, ImagePlus, Loader2, Mic, Plus, Square, X, Zap,
+} from "lucide-react";
 import { compressImage, fileToDataURL, postJSON } from "../api";
 import RunPanel from "../components/RunPanel";
-import { Badge, Card, LEVEL_SHORT, LEVEL_TONE, fmtCost, fmtMs } from "../components/ui";
+import { Badge, Card, LEVEL_COLOR, LEVEL_SHORT, LEVEL_TONE, STOP_LABEL, fmtCost, fmtMs, fmtPct } from "../components/ui";
 import type { Analysis, Mode, RunState, Strategy } from "../types";
 import { useRun } from "../useRun";
 
@@ -22,6 +26,21 @@ const STRATEGIES: { id: Strategy; label: string }[] = [
   { id: "fixed_large", label: "Fixed: large model" },
   { id: "fixed_full", label: "Fixed: full pipeline" },
 ];
+
+// Short memory: only the last 2 exchanges are sent, each trimmed (the server trims again).
+const HISTORY_EXCHANGES = 2;
+const HISTORY_CHARS = 600;
+
+interface Turn {
+  id: string;
+  query: string;
+  image?: string | null;
+  audio?: boolean;
+  strategyLabel: string;
+  state?: RunState;       // frozen once the run finishes
+  base?: RunState;        // compare mode: the baseline's run
+  baseLabel?: string;
+}
 
 function Segmented<T extends string | number>({ value, onChange, options }: {
   value: T; onChange: (v: T) => void; options: { v: T; label: string; title?: string }[];
@@ -51,11 +70,17 @@ export default function Playground() {
   const [audio, setAudio] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
   const [preview, setPreview] = useState<Analysis | null>(null);
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const recRef = useRef<MediaRecorder | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const audioFileRef = useRef<HTMLInputElement>(null);
+  const bottomRef = useRef<HTMLDivElement>(null);
   const main = useRun();
   const base = useRun();
+
+  const busy = main.state.status === "running" || base.state.status === "running";
+  const live = turns.length > 0 && !turns[turns.length - 1].state ? turns[turns.length - 1] : null;
 
   // live, classifier-only route prediction while typing
   useEffect(() => {
@@ -66,12 +91,45 @@ export default function Playground() {
     return () => clearTimeout(id);
   }, [query, image]);
 
-  const run = () => {
-    if (!query.trim() && !image && !audio) return;
-    const req = { query, image, audio, mode, force_level: force === "auto" ? null : force };
-    main.start({ ...req, strategy: compare ? "adaptive" : strategy });
+  // freeze the live turn once its run(s) finish
+  useEffect(() => {
+    if (!live || busy || main.state.status === "idle") return;
+    setTurns((ts) => ts.map((t) => (t.id === live.id ? { ...t, state: main.state, base: t.baseLabel ? base.state : undefined } : t)));
+  }, [busy, live, main.state, base.state]);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [turns.length, main.state.status]);
+
+  const history = () =>
+    turns
+      .filter((t) => t.state?.trace)
+      .slice(-HISTORY_EXCHANGES)
+      .flatMap((t) => [
+        { role: "user" as const, content: t.query.slice(0, HISTORY_CHARS) },
+        { role: "assistant" as const, content: t.state!.trace!.answer.slice(0, HISTORY_CHARS) },
+      ]);
+
+  const send = (text = query) => {
+    if (busy || (!text.trim() && !image && !audio)) return;
+    const id = Math.random().toString(36).slice(2);
+    const strat = compare ? "adaptive" : strategy;
+    const req = { query: text, image, audio, mode, force_level: force === "auto" ? null : force, history: history() };
+    setTurns((ts) => [...ts, {
+      id, query: text, image, audio: !!audio,
+      strategyLabel: STRATEGIES.find((s) => s.id === strat)!.label,
+      baseLabel: compare ? STRATEGIES.find((s) => s.id === baseline)!.label : undefined,
+    }]);
+    setExpanded(new Set([id]));  // the newest turn shows its live pipeline; older ones collapse
+    main.start({ ...req, strategy: strat });
     if (compare) base.start({ ...req, strategy: baseline, force_level: null });
     else base.reset();
+    setQuery(""); setImage(null); setAudio(null); setPreview(null);
+  };
+
+  const newChat = () => {
+    main.reset(); base.reset();
+    setTurns([]); setExpanded(new Set());
   };
 
   const toggleRecord = async () => {
@@ -97,136 +155,233 @@ export default function Playground() {
     }
   };
 
-  const busy = main.state.status === "running" || base.state.status === "running";
+  const toggle = (id: string) =>
+    setExpanded((s) => {
+      const n = new Set(s);
+      n.has(id) ? n.delete(id) : n.add(id);
+      return n;
+    });
 
   return (
-    <div className="space-y-4">
-      <Card className="p-4">
-        <div className="flex flex-col gap-3">
-          <div className="relative">
-            <textarea
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) run(); }}
-              placeholder="Ask anything — NeuroRoute designs a computational pathway for this specific input…"
-              rows={3}
-              className="w-full resize-none rounded-xl bg-slate-950/70 border border-slate-800 focus:border-cyan-500/60 focus:outline-none px-4 py-3 text-[15px] placeholder:text-slate-600"
-            />
-            {preview && (
-              <div className="absolute right-3 bottom-3 flex items-center gap-1.5 text-[11px] text-slate-400 bg-slate-950/90 rounded-md px-2 py-1">
-                <Zap size={12} className="text-cyan-400" /> predicted:
-                <Badge tone="cyan">{preview.category_label}</Badge>
-                <Badge tone={LEVEL_TONE[preview.suggested_level]}>{LEVEL_SHORT[preview.suggested_level]}</Badge>
-              </div>
-            )}
+    <div className="space-y-4 pb-44">
+      {/* settings bar */}
+      <Card className="p-3 flex flex-wrap items-center gap-2">
+        <span className="text-xs text-slate-500">Budget</span>
+        <Segmented value={mode} onChange={setMode} options={[
+          { v: "eco", label: "Eco", title: "≤ $0.002, max L1" },
+          { v: "balanced", label: "Balanced", title: "≤ $0.01, up to L2" },
+          { v: "max", label: "Max quality", title: "≤ $0.05, 3-model ensemble" },
+        ]} />
+        <span className="text-xs text-slate-500 ml-1">Start</span>
+        <Segmented value={force} onChange={setForce} options={[
+          { v: "auto", label: "Auto" }, { v: 0, label: "L0" }, { v: 1, label: "L1" }, { v: 2, label: "L2" },
+        ]} />
+        <div className="h-5 w-px bg-slate-800 mx-1" />
+        <button onClick={() => setCompare(!compare)}
+          className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg ring-1 ${compare ? "ring-violet-500/60 text-violet-200 bg-violet-500/10" : "ring-slate-800 text-slate-300 hover:bg-slate-800"}`}>
+          <GitCompare size={14} /> Compare
+        </button>
+        {compare ? (
+          <select value={baseline} onChange={(e) => setBaseline(e.target.value as Strategy)}
+            className="text-xs bg-slate-900 ring-1 ring-slate-800 rounded-lg px-2 py-1.5">
+            {STRATEGIES.filter((s) => s.id !== "adaptive").map((s) => <option key={s.id} value={s.id}>vs {s.label}</option>)}
+          </select>
+        ) : (
+          <select value={strategy} onChange={(e) => setStrategy(e.target.value as Strategy)}
+            className="text-xs bg-slate-900 ring-1 ring-slate-800 rounded-lg px-2 py-1.5">
+            {STRATEGIES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+          </select>
+        )}
+        <button onClick={newChat} disabled={busy || turns.length === 0}
+          className="ml-auto inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg ring-1 ring-slate-800 text-slate-300 hover:bg-slate-800 disabled:opacity-40">
+          <Plus size={14} /> New chat
+        </button>
+      </Card>
+
+      {/* thread */}
+      {turns.length === 0 ? (
+        <Card className="p-6">
+          <div className="text-slate-300 text-sm mb-1">Ask anything. NeuroRoute builds a different pipeline for every message.</div>
+          <div className="text-slate-500 text-xs mb-4">
+            Follow-up questions keep a short memory of the last 2 exchanges. Turn on <span className="text-slate-300">Compare</span> to race NeuroRoute against a fixed pipeline.
           </div>
-
-          {(image || audio) && (
-            <div className="flex gap-3 items-center">
-              {image && (
-                <div className="relative">
-                  <img src={image} className="h-16 rounded-lg border border-slate-700" />
-                  <button onClick={() => setImage(null)} className="absolute -top-2 -right-2 bg-slate-800 rounded-full p-0.5"><X size={12} /></button>
-                </div>
-              )}
-              {audio && (
-                <div className="flex items-center gap-2">
-                  <audio src={audio} controls className="h-8" />
-                  <button onClick={() => setAudio(null)} className="bg-slate-800 rounded-full p-0.5"><X size={12} /></button>
-                </div>
-              )}
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-center gap-2">
-            <input ref={fileRef} type="file" accept="image/*" hidden onChange={async (e) => {
-              const f = e.target.files?.[0]; if (f) setImage(await compressImage(f)); e.target.value = "";
-            }} />
-            <input ref={audioFileRef} type="file" accept="audio/*" hidden onChange={async (e) => {
-              const f = e.target.files?.[0]; if (f) setAudio(await fileToDataURL(f)); e.target.value = "";
-            }} />
-            <button onClick={() => fileRef.current?.click()} className="btn-ghost inline-flex items-center gap-1.5 text-xs text-slate-300 px-2.5 py-1.5 rounded-lg ring-1 ring-slate-800 hover:bg-slate-800">
-              <ImagePlus size={14} /> Image
-            </button>
-            <button onClick={toggleRecord} onContextMenu={(e) => { e.preventDefault(); audioFileRef.current?.click(); }}
-              title="Click to record · right-click to upload a file"
-              className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg ring-1 ${recording ? "ring-rose-500 text-rose-300 bg-rose-500/10" : "ring-slate-800 text-slate-300 hover:bg-slate-800"}`}>
-              {recording ? <Square size={14} /> : <Mic size={14} />} {recording ? "Stop" : "Voice"}
-            </button>
-
-            <div className="h-5 w-px bg-slate-800 mx-1" />
-            <span className="text-xs text-slate-500">Budget</span>
-            <Segmented value={mode} onChange={setMode} options={[
-              { v: "eco", label: "Eco", title: "≤ $0.002, max L1" },
-              { v: "balanced", label: "Balanced", title: "≤ $0.01, up to L2" },
-              { v: "max", label: "Max quality", title: "≤ $0.05, 3-model ensemble" },
-            ]} />
-            <span className="text-xs text-slate-500 ml-1">Start</span>
-            <Segmented value={force} onChange={setForce} options={[
-              { v: "auto", label: "Auto" }, { v: 0, label: "L0" }, { v: 1, label: "L1" }, { v: 2, label: "L2" },
-            ]} />
-
-            <div className="h-5 w-px bg-slate-800 mx-1" />
-            <button onClick={() => setCompare(!compare)}
-              className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg ring-1 ${compare ? "ring-violet-500/60 text-violet-200 bg-violet-500/10" : "ring-slate-800 text-slate-300 hover:bg-slate-800"}`}>
-              <GitCompare size={14} /> Compare
-            </button>
-            {compare ? (
-              <select value={baseline} onChange={(e) => setBaseline(e.target.value as Strategy)}
-                className="text-xs bg-slate-900 ring-1 ring-slate-800 rounded-lg px-2 py-1.5">
-                {STRATEGIES.filter((s) => s.id !== "adaptive").map((s) => <option key={s.id} value={s.id}>vs {s.label}</option>)}
-              </select>
-            ) : (
-              <select value={strategy} onChange={(e) => setStrategy(e.target.value as Strategy)}
-                className="text-xs bg-slate-900 ring-1 ring-slate-800 rounded-lg px-2 py-1.5">
-                {STRATEGIES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-              </select>
-            )}
-
-            <button onClick={run} disabled={busy}
-              className="ml-auto inline-flex items-center gap-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 disabled:opacity-50 text-slate-950 font-semibold text-sm px-4 py-2">
-              <Play size={15} /> {busy ? "Running…" : "Run"}
-              <kbd className="hidden sm:inline text-[10px] font-mono opacity-60">Ctrl ⏎</kbd>
-            </button>
-          </div>
-
-          <div className="flex flex-wrap gap-x-4 gap-y-2 pt-1">
+          <div className="flex flex-col gap-2">
             {EXAMPLES.map((g) => (
               <div key={g.group} className="flex items-center gap-1.5 flex-wrap">
                 <Badge tone={g.tone}>{g.group}</Badge>
                 {g.items.map((q) => (
-                  <button key={q} onClick={() => setQuery(q)} title={q}
-                    className="text-xs text-slate-400 hover:text-slate-100 max-w-[260px] truncate underline decoration-slate-700 underline-offset-2">
+                  <button key={q} onClick={() => send(q)} title={q}
+                    className="text-xs text-slate-400 hover:text-slate-100 max-w-[320px] truncate rounded-full px-2.5 py-1 ring-1 ring-slate-800 hover:bg-slate-800">
                     {q}
                   </button>
                 ))}
               </div>
             ))}
           </div>
+        </Card>
+      ) : (
+        <div className="space-y-5">
+          {turns.map((t) => {
+            const isLive = t === live;
+            const st = isLive ? main.state : t.state!;
+            const bs = t.baseLabel ? (isLive ? base.state : t.base) : undefined;
+            return (
+              <div key={t.id} className="space-y-2">
+                <UserBubble turn={t} transcript={st.transcript} />
+                {bs ? (
+                  <>
+                    <div className="grid lg:grid-cols-2 gap-3">
+                      <AssistantBubble state={st} label={t.strategyLabel} accent />
+                      <AssistantBubble state={bs} label={t.baseLabel!} />
+                    </div>
+                    <CompareSummary a={st} b={bs} />
+                  </>
+                ) : (
+                  <AssistantBubble state={st} label={t.strategyLabel} accent />
+                )}
+                <button onClick={() => toggle(t.id)} className="ml-1 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-300">
+                  {expanded.has(t.id) ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                  {expanded.has(t.id) ? "Hide pipeline" : "Show pipeline, confidence and timeline"}
+                </button>
+                {expanded.has(t.id) && (
+                  bs ? (
+                    <div className="grid lg:grid-cols-2 gap-4">
+                      <RunPanel state={st} compact hideAnswer />
+                      <RunPanel state={bs} compact hideAnswer />
+                    </div>
+                  ) : <RunPanel state={st} hideAnswer />
+                )}
+              </div>
+            );
+          })}
         </div>
-      </Card>
+      )}
+      <div ref={bottomRef} />
 
-      {compare && (main.state.status !== "idle" || base.state.status !== "idle") ? (
-        <>
-          <CompareSummary a={main.state} b={base.state} />
-          <div className="grid lg:grid-cols-2 gap-4">
-            <div>
-              <div className="mb-2 text-sm font-semibold text-cyan-300">NeuroRoute (adaptive)</div>
-              <RunPanel state={main.state} compact />
-            </div>
-            <div>
-              <div className="mb-2 text-sm font-semibold text-slate-300">{STRATEGIES.find((s) => s.id === baseline)?.label}</div>
-              <RunPanel state={base.state} compact />
+      {/* composer */}
+      <div className="fixed bottom-0 inset-x-0 z-20 bg-gradient-to-t from-[#070b16] via-[#070b16]/95 to-transparent pt-6 pb-4">
+        <div className="max-w-[1400px] mx-auto px-4">
+          <div className="rounded-2xl bg-slate-950 ring-1 ring-slate-800 focus-within:ring-cyan-500/60 p-2">
+            {(image || audio) && (
+              <div className="flex gap-3 items-center px-2 pt-1 pb-2">
+                {image && (
+                  <div className="relative">
+                    <img src={image} className="h-12 rounded-lg border border-slate-700" />
+                    <button onClick={() => setImage(null)} className="absolute -top-2 -right-2 bg-slate-800 rounded-full p-0.5"><X size={12} /></button>
+                  </div>
+                )}
+                {audio && (
+                  <div className="flex items-center gap-2">
+                    <audio src={audio} controls className="h-8" />
+                    <button onClick={() => setAudio(null)} className="bg-slate-800 rounded-full p-0.5"><X size={12} /></button>
+                  </div>
+                )}
+              </div>
+            )}
+            <textarea
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
+              placeholder={turns.length ? "Ask a follow-up…" : "Ask anything…"}
+              rows={2}
+              className="w-full resize-none bg-transparent focus:outline-none px-2 py-1.5 text-[15px] placeholder:text-slate-600"
+            />
+            <div className="flex items-center gap-2 px-1">
+              <input ref={fileRef} type="file" accept="image/*" hidden onChange={async (e) => {
+                const f = e.target.files?.[0]; if (f) setImage(await compressImage(f)); e.target.value = "";
+              }} />
+              <input ref={audioFileRef} type="file" accept="audio/*" hidden onChange={async (e) => {
+                const f = e.target.files?.[0]; if (f) setAudio(await fileToDataURL(f)); e.target.value = "";
+              }} />
+              <button onClick={() => fileRef.current?.click()} title="Attach an image"
+                className="inline-flex items-center gap-1.5 text-xs text-slate-300 px-2 py-1.5 rounded-lg hover:bg-slate-800">
+                <ImagePlus size={15} /> Image
+              </button>
+              <button onClick={toggleRecord} onContextMenu={(e) => { e.preventDefault(); audioFileRef.current?.click(); }}
+                title="Click to record · right-click to upload a file"
+                className={`inline-flex items-center gap-1.5 text-xs px-2 py-1.5 rounded-lg ${recording ? "text-rose-300 bg-rose-500/10" : "text-slate-300 hover:bg-slate-800"}`}>
+                {recording ? <Square size={15} /> : <Mic size={15} />} {recording ? "Stop" : "Voice"}
+              </button>
+              {preview && (
+                <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-slate-400 ml-1">
+                  <Zap size={12} className="text-cyan-400" /> predicted:
+                  <Badge tone="cyan">{preview.category_label}</Badge>
+                  <Badge tone={LEVEL_TONE[preview.suggested_level]}>{LEVEL_SHORT[preview.suggested_level]}</Badge>
+                </div>
+              )}
+              <span className="ml-auto hidden sm:inline text-[10px] text-slate-600">Enter to send · Shift+Enter new line</span>
+              <button onClick={() => send()} disabled={busy || (!query.trim() && !image && !audio)} title="Send"
+                className="inline-flex items-center justify-center h-9 w-9 rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-40 text-slate-950">
+                {busy ? <Loader2 size={17} className="animate-spin" /> : <ArrowUp size={18} />}
+              </button>
             </div>
           </div>
-        </>
-      ) : main.state.status !== "idle" ? (
-        <RunPanel state={main.state} />
-      ) : (
-        <Card className="p-8 text-center text-slate-500 text-sm">
-          Pick an example or type a question. Try <span className="text-slate-300">Compare</span> to race NeuroRoute against a fixed pipeline on the same input.
-        </Card>
-      )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function UserBubble({ turn, transcript }: { turn: Turn; transcript?: string }) {
+  return (
+    <div className="flex justify-end">
+      <div className="max-w-[80%] rounded-2xl rounded-br-md bg-cyan-500/15 ring-1 ring-cyan-500/25 px-4 py-2.5 text-[15px] text-slate-100">
+        {turn.image && <img src={turn.image} className="h-28 rounded-lg mb-2 border border-slate-700" />}
+        {turn.query && <div className="whitespace-pre-wrap break-words">{turn.query}</div>}
+        {turn.audio && (
+          <div className="text-xs text-slate-400 mt-1">🎙 voice message{transcript && <>: <span className="italic text-slate-300">“{transcript}”</span></>}</div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function AssistantBubble({ state, label, accent = false }: { state: RunState; label: string; accent?: boolean }) {
+  const t = state.trace;
+  const running = state.status === "running";
+  const nodes = state.order.map((id) => state.nodes[id]);
+  const current = [...nodes].reverse().find((n) => n.status === "running");
+  return (
+    <div className="flex">
+      <div className={`w-full rounded-2xl rounded-bl-md bg-slate-900/80 ring-1 ${accent ? "ring-slate-700" : "ring-slate-800"} px-4 py-3`}>
+        <div className={`text-[11px] font-semibold mb-1.5 ${accent ? "text-cyan-300" : "text-slate-400"}`}>{label}</div>
+        {t ? (
+          <>
+            <div className="prose-nr text-slate-200 break-words">
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>{t.answer}</ReactMarkdown>
+            </div>
+            {t.citations.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {t.citations.slice(0, 4).map((c, i) => (
+                  <a key={i} href={c.source.startsWith("http") ? c.source : undefined} target="_blank" rel="noreferrer" title={c.text}
+                    className="text-[11px] text-slate-400 bg-slate-800/70 rounded px-1.5 py-0.5 max-w-[240px] truncate hover:text-cyan-300">
+                    [{i + 1}] {c.source.replace(/^https?:\/\/(www\.)?/, "")}
+                  </a>
+                ))}
+              </div>
+            )}
+            <div className="mt-3 pt-2 border-t border-slate-800 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono text-slate-500">
+              <span style={{ color: LEVEL_COLOR[t.final_level] }}>
+                {t.start_level === t.final_level ? LEVEL_SHORT[t.final_level] : `${LEVEL_SHORT[t.start_level]} → ${LEVEL_SHORT[t.final_level]}`}
+              </span>
+              <span>{fmtMs(t.latency_ms)}</span>
+              <span>{fmtCost(t.cost)}</span>
+              {t.confidence != null && (
+                <span className={t.confidence >= t.threshold ? "text-emerald-400/80" : "text-amber-300/80"}>conf {fmtPct(t.confidence)}</span>
+              )}
+              <span>{STOP_LABEL[t.stop_reason] ?? t.stop_reason}</span>
+              <span className="truncate max-w-full">{t.models.join(" · ")}</span>
+            </div>
+          </>
+        ) : running ? (
+          <div className="flex items-center gap-2 text-sm text-slate-400">
+            <Loader2 className="animate-spin" size={15} />
+            {current ? <>{current.label}{current.model ? <span className="text-slate-500"> · {current.model}</span> : null}…</> : "Planning the pipeline…"}
+          </div>
+        ) : state.status === "error" ? (
+          <div className="flex gap-2 items-start text-sm text-rose-300"><AlertTriangle size={15} className="mt-0.5 shrink-0" /> {state.error}</div>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -235,24 +390,18 @@ function CompareSummary({ a, b }: { a: RunState; b: RunState }) {
   if (!a.trace || !b.trace) return null;
   const costSave = b.trace.cost > 0 ? 1 - a.trace.cost / b.trace.cost : 0;
   const latSave = 1 - a.trace.latency_ms / b.trace.latency_ms;
-  const pct = (v: number) => `${v >= 0 ? "" : "+"}${Math.abs(v * 100).toFixed(0)}%`;
+  const pct = (v: number) => `${Math.abs(v * 100).toFixed(0)}%`;
   return (
-    <Card className="p-4 flex flex-wrap gap-6 items-center">
-      <div className="text-sm text-slate-300">Same input, two strategies:</div>
-      <div>
-        <div className="text-[11px] uppercase tracking-wider text-slate-500">Cost</div>
-        <div className="font-mono text-sm">{fmtCost(a.trace.cost)} vs {fmtCost(b.trace.cost)}{" "}
-          <span className={costSave >= 0 ? "text-emerald-300" : "text-rose-300"}>({pct(costSave)} {costSave >= 0 ? "cheaper" : "more"})</span></div>
-      </div>
-      <div>
-        <div className="text-[11px] uppercase tracking-wider text-slate-500">Latency</div>
-        <div className="font-mono text-sm">{fmtMs(a.trace.latency_ms)} vs {fmtMs(b.trace.latency_ms)}{" "}
-          <span className={latSave >= 0 ? "text-emerald-300" : "text-rose-300"}>({pct(latSave)} {latSave >= 0 ? "faster" : "slower"})</span></div>
-      </div>
-      <div>
-        <div className="text-[11px] uppercase tracking-wider text-slate-500">Models used</div>
-        <div className="font-mono text-sm">{a.trace.models.length} vs {b.trace.models.length}</div>
-      </div>
-    </Card>
+    <div className="flex flex-wrap gap-x-6 gap-y-1 items-center text-xs px-1 text-slate-400">
+      <span>
+        Cost <span className="font-mono text-slate-200">{fmtCost(a.trace.cost)} vs {fmtCost(b.trace.cost)}</span>{" "}
+        <span className={costSave >= 0 ? "text-emerald-300" : "text-rose-300"}>({pct(costSave)} {costSave >= 0 ? "cheaper" : "more"})</span>
+      </span>
+      <span>
+        Latency <span className="font-mono text-slate-200">{fmtMs(a.trace.latency_ms)} vs {fmtMs(b.trace.latency_ms)}</span>{" "}
+        <span className={latSave >= 0 ? "text-emerald-300" : "text-rose-300"}>({pct(latSave)} {latSave >= 0 ? "faster" : "slower"})</span>
+      </span>
+      <span>Models <span className="font-mono text-slate-200">{a.trace.models.length} vs {b.trace.models.length}</span></span>
+    </div>
   );
 }
