@@ -118,6 +118,7 @@ class Run:
         self.nodes: list[dict] = []
         self.level_cost: dict[int, float] = {}
         self.cache: dict[str, Any] = {}
+        self.display_query = ""
         self.history = ""  # compact transcript of earlier chat turns (see format_history)
 
     def ms(self) -> float:
@@ -251,6 +252,7 @@ class Engine:
         if not query:
             raise ValueError("Empty request")
         raw_query = query
+        run.display_query = raw_query  # includes the transcript for voice input
         run.history = format_history(req.history)
         prev_user = next((t.content for t in reversed(req.history) if t.role == "user"), "")
         if prev_user and len(query.split()) < 12:
@@ -342,7 +344,7 @@ class Engine:
         await run.node("output", "Output", "output", [results[-1]["check_id"]],
                        _const(NodeOut(None, preview=best["answer"][:200])))
         trace = {
-            "id": run.id, "query": run.req.query or "(media)", "answer": best["answer"],
+            "id": run.id, "query": run.display_query or run.req.query or "(media)", "answer": best["answer"],
             "strategy": policy.name, "strategy_label": policy.label, "mode": run.req.mode,
             "category": an.category, "category_label": an.category_label, "risk": an.risk,
             "complexity": an.complexity, "start_level": start, "final_level": best["level"],

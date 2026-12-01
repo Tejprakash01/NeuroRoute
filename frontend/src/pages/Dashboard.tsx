@@ -23,6 +23,7 @@ export default function Dashboard() {
   const [source, setSource] = useState<"ui" | "all">("all");
   const [m, setM] = useState<Metrics | null>(null);
   const [opt, setOpt] = useState<Opt | null>(null);
+  const [page, setPage] = useState(0);
   const load = () => {
     getJSON<Metrics>(`/api/metrics?source=${source}`).then(setM).catch(() => {});
     getJSON<Opt>("/api/optimizer").then(setOpt).catch(() => {});
@@ -38,7 +39,7 @@ export default function Dashboard() {
       <div className="flex items-center gap-2">
         <h2 className="text-lg font-semibold">Live routing dashboard</h2>
         <div className="ml-auto flex items-center gap-2">
-          <select value={source} onChange={(e) => setSource(e.target.value as any)} className="text-xs bg-slate-900 ring-1 ring-slate-800 rounded-lg px-2 py-1.5">
+          <select value={source} onChange={(e) => { setSource(e.target.value as any); setPage(0); }} className="text-xs bg-slate-900 ring-1 ring-slate-800 rounded-lg px-2 py-1.5">
             <option value="all">All traffic (UI + benchmark)</option>
             <option value="ui">Playground only</option>
           </select>
@@ -168,16 +169,20 @@ export default function Dashboard() {
 
       <Card className="p-4">
         <SectionTitle right={<Legend items={Object.entries(STRATEGY_COLOR).filter(([k]) => k !== "adaptive_warm").map(([k, c]) => ({ label: STRATEGY_LABEL[k], color: c }))} />}>Recent requests</SectionTitle>
-        {m && m.recent.length ? (
+        {m && m.recent.length ? (() => {
+          const pages = Math.max(1, Math.ceil(m.recent.length / PAGE_SIZE));
+          const p = Math.min(page, pages - 1);
+          const rows = m.recent.slice(p * PAGE_SIZE, (p + 1) * PAGE_SIZE);
+          return (<>
           <div className="overflow-x-auto">
             <table className="w-full text-xs min-w-[720px]">
               <thead className="text-[11px] uppercase tracking-wider text-slate-500 text-left">
                 <tr><th className="py-1">Query</th><th>Strategy</th><th>Category</th><th>Path</th><th>Conf.</th><th>Latency</th><th>Cost</th><th>Stop</th></tr>
               </thead>
               <tbody className="text-slate-300">
-                {m.recent.slice(0, 25).map((r) => (
-                  <tr key={r.id} className="border-t border-slate-800/70">
-                    <td className="py-1.5 max-w-[280px] truncate" title={r.query}>{r.query}</td>
+                {rows.map((r) => (
+                  <tr key={r.id} className="border-t border-slate-800/70 h-9">
+                    <td className="max-w-[280px] truncate" title={r.query}>{r.query}</td>
                     <td><span className="inline-block w-2 h-2 rounded-sm mr-1.5" style={{ background: STRATEGY_COLOR[r.strategy] }} />{STRATEGY_LABEL[r.strategy]}</td>
                     <td>{r.category}</td>
                     <td><Badge tone={LEVEL_TONE[r.final_level]}>{LEVEL_SHORT[r.final_level]}{r.levels_run > 1 ? ` (${r.levels_run})` : ""}</Badge></td>
@@ -187,14 +192,33 @@ export default function Dashboard() {
                     <td className="text-slate-400">{r.stop_reason}</td>
                   </tr>
                 ))}
+                {/* pad the last page so the pager never moves */}
+                {Array.from({ length: PAGE_SIZE - rows.length }, (_, i) => (
+                  <tr key={`pad${i}`} className="h-9" aria-hidden><td colSpan={8} /></tr>
+                ))}
               </tbody>
             </table>
           </div>
-        ) : <Empty />}
+          <div className="mt-3 flex items-center justify-between text-xs text-slate-400">
+            <span>
+              {p * PAGE_SIZE + 1}–{p * PAGE_SIZE + rows.length} of {m.recent.length}
+            </span>
+            <div className="flex items-center gap-1">
+              <button onClick={() => setPage(0)} disabled={p === 0} className="px-2 py-1 rounded ring-1 ring-slate-800 hover:bg-slate-800 disabled:opacity-30">«</button>
+              <button onClick={() => setPage(p - 1)} disabled={p === 0} className="px-2.5 py-1 rounded ring-1 ring-slate-800 hover:bg-slate-800 disabled:opacity-30">Prev</button>
+              <span className="px-2 font-mono text-slate-300">{p + 1} / {pages}</span>
+              <button onClick={() => setPage(p + 1)} disabled={p >= pages - 1} className="px-2.5 py-1 rounded ring-1 ring-slate-800 hover:bg-slate-800 disabled:opacity-30">Next</button>
+              <button onClick={() => setPage(pages - 1)} disabled={p >= pages - 1} className="px-2 py-1 rounded ring-1 ring-slate-800 hover:bg-slate-800 disabled:opacity-30">»</button>
+            </div>
+          </div>
+          </>);
+        })() : <Empty />}
       </Card>
     </div>
   );
 }
+
+const PAGE_SIZE = 10;
 
 function Empty() {
   return <div className="text-sm text-slate-500 py-6 text-center">No data yet. Run a few requests in the Playground.</div>;

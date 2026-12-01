@@ -108,7 +108,7 @@ def metrics(source: str = "ui"):
     stops = db.query(f"SELECT stop_reason, COUNT(*) n FROM traces {a_where} GROUP BY stop_reason", args)
     escal = db.query(f"SELECT AVG(CASE WHEN levels_run > 1 THEN 1.0 ELSE 0.0 END) rate FROM traces {a_where}", args)
     recent = db.query(f"SELECT id, ts, query, strategy, category, final_level, levels_run, confidence, cost, "
-                      f"latency_ms, stop_reason, models FROM traces {where} ORDER BY ts DESC LIMIT 60", args)
+                      f"latency_ms, stop_reason, models FROM traces {where} ORDER BY ts DESC LIMIT 200", args)
     for r in recent:
         r["models"] = json.loads(r["models"] or "[]")
     return {"by_strategy": by_strategy, "by_level": by_level, "by_category": by_category, "stops": stops,
