@@ -24,7 +24,7 @@ function NRNode({ data }: NodeProps<Node<NRData>>) {
   return (
     <div
       className={`rounded-xl px-3 py-2 text-left ${n.status === "running" ? "node-running" : ""}`}
-      style={{ width: W, height: H, background: "#0b1222", border: `1.5px solid ${border}`, opacity: n.status === "pending" ? 0.5 : 1 }}
+      style={{ width: W, height: H, background: "#0b1222", border: `1.5px solid ${border}`, opacity: n.status === "pending" || n.status === "skipped" ? 0.5 : 1 }}
     >
       <Handle type="target" position={Position.Left} style={{ background: "#475569", border: 0, width: 6, height: 6 }} />
       <div className="flex items-center gap-1.5">
@@ -39,7 +39,7 @@ function NRNode({ data }: NodeProps<Node<NRData>>) {
       <div className="text-[10.5px] font-mono text-slate-400 truncate mt-0.5">{n.model ?? " "}</div>
       <div className="flex items-center justify-between mt-1 text-[10.5px] font-mono">
         <span className={n.status === "error" ? "text-rose-400" : "text-slate-300"}>
-          {n.status === "running" ? "running…" : n.status === "error" ? "failed" : fmtMs(dur)}
+          {n.status === "running" ? "running…" : n.status === "error" ? "failed" : n.status === "skipped" ? "cut off (too slow)" : fmtMs(dur)}
         </span>
         <span className="text-slate-500">{n.cost ? fmtCost(n.cost) : ""}</span>
       </div>

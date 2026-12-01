@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 import httpx
 
 log = logging.getLogger("neuroroute.web")
-UA = {"User-Agent": "NeuroRoute/1.0 (educational research demo)"}
+UA = {"User-Agent": "NeuroRoute/1.0 (https://github.com/Tejprakash01/NeuroRoute)"}
 
 
 def _ddg(query: str, k: int) -> list[dict]:
@@ -32,22 +32,24 @@ async def wikipedia(query: str, k: int = 2) -> list[dict]:
         async with httpx.AsyncClient(timeout=6, headers=UA) as c:
             r = await c.get("https://en.wikipedia.org/w/api.php", params={
                 "action": "query", "list": "search", "srsearch": query, "srlimit": k, "format": "json"})
-            hits = r.json().get("query", {}).get("search", [])
-            out = []
-            for h in hits:
-                title = h["title"]
-                s = await c.get("https://en.wikipedia.org/api/rest_v1/page/summary/" + title.replace(" ", "_"))
-                if s.status_code == 200:
-                    j = s.json()
-                    out.append({"source": f"Wikipedia: {title}", "title": title, "text": j.get("extract", "")})
-            return out
+            titles = [h["title"] for h in r.json().get("query", {}).get("search", [])]
+            pages = await asyncio.gather(*[
+                c.get("https://en.wikipedia.org/api/rest_v1/page/summary/" + t.replace(" ", "_")) for t in titles],
+                return_exceptions=True)
+            return [{"source": f"Wikipedia: {t}", "title": t, "text": s.json().get("extract", "")}
+                    for t, s in zip(titles, pages) if not isinstance(s, Exception) and s.status_code == 200]
     except Exception as e:
         log.warning("wikipedia failed: %s", e)
         return []
 
 
-async def gather_evidence(query: str) -> list[dict]:
-    web, wiki = await asyncio.gather(web_search(query), wikipedia(query))
+async def gather_evidence(query: str, budget_s: float = 5.0) -> list[dict]:
+    """Web + Wikipedia in parallel; whatever arrives within the budget is used (slow sources are dropped)."""
+    tasks = [asyncio.create_task(web_search(query)), asyncio.create_task(wikipedia(query))]
+    await asyncio.wait(tasks, timeout=budget_s)
+    web, wiki = [t.result() if t.done() else [] for t in tasks]
+    for t in tasks:
+        t.cancel()
     seen, out = set(), []
     for p in wiki + web:
         key = p["text"][:80]

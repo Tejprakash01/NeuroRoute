@@ -12,7 +12,7 @@ export interface NodeRec {
   edge?: string | null;
   start: number;
   end?: number;
-  status: "pending" | "running" | "done" | "error";
+  status: "pending" | "running" | "done" | "error" | "skipped";
   cost?: number;
   tokens?: number;
   preview?: string;

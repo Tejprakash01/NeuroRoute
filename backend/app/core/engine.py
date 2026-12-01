@@ -112,6 +112,10 @@ class Run:
         await self.emit("node_start", node=dict(rec))
         try:
             out: NodeOut = await fn()
+        except asyncio.CancelledError:  # e.g. an ensemble straggler that was cut off
+            rec.update(status="skipped", end=self.ms(), error="cut off: slower than the rest of the ensemble")
+            self.q.put_nowait({"type": "node_end", "t": self.ms(), "node": dict(rec)})
+            raise
         except Exception as e:
             rec.update(status="error", end=self.ms(), error=str(e)[:300])
             await self.emit("node_end", node=dict(rec))
@@ -129,8 +133,34 @@ class Run:
 
 
 class Engine:
+    # L2 ensemble: once the first member answers, wait at most this long (or GRACE_FACTOR x its
+    # latency, whichever is larger) for the others; slower members are cut off.
+    STRAGGLER_GRACE_S = 10.0
+    GRACE_FACTOR = 2.0
+
     def __init__(self, hub: ModelHub, kb: KBIndex, estimator: Estimator, optimizer: Optimizer):
         self.hub, self.kb, self.estimator, self.optimizer = hub, kb, estimator, optimizer
+
+    async def _ensemble(self, coros: list) -> list:
+        """Run ensemble members in parallel without letting one slow free-tier model stall the run.
+        Returns one entry per member: its result, or the exception (CancelledError if cut off)."""
+        tasks = [asyncio.ensure_future(c) for c in coros]
+        t0 = time.perf_counter()
+        pending = set(tasks)
+        while pending:  # wait for the first *successful* member
+            done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+            if any(not t.cancelled() and t.exception() is None for t in done):
+                break
+        if pending:
+            grace = max(self.STRAGGLER_GRACE_S, self.GRACE_FACTOR * (time.perf_counter() - t0))
+            _, pending = await asyncio.wait(pending, timeout=grace)
+            for t in pending:
+                t.cancel()
+            await asyncio.gather(*pending, return_exceptions=True)
+        out = []
+        for t in tasks:
+            out.append(asyncio.CancelledError("cut off") if t.cancelled() else (t.exception() or t.result()))
+        return out
 
     # ================================================================= public API
     async def stream(self, req: RunRequest):
@@ -349,10 +379,10 @@ class Engine:
             spec = self.hub.primary(r, used)
             if spec:
                 used.add(spec.key)
-        gens = await asyncio.gather(*[
+        gens = await self._ensemble([
             self.generate(run, f"gen_L2_{r}", r, query, context, tools, an, issues, gen_deps, 2, gen_edge, ex)
-            for r, ex in zip(roles, excludes)], return_exceptions=True)
-        ok = [(r, g) for r, g in zip(roles, gens) if not isinstance(g, Exception)]
+            for r, ex in zip(roles, excludes)])
+        ok = [(r, g) for r, g in zip(roles, gens) if not isinstance(g, BaseException)]
         if not ok:
             raise ProviderError(f"all ensemble members failed: {gens[0]}")
         gen_ids = [f"gen_L2_{r}" for r, _ in ok]
