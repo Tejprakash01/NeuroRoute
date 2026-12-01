@@ -123,8 +123,11 @@ def optimizer():
 
 @app.post("/api/optimizer/reset")
 def optimizer_reset():
-    state["optimizer"].reset()
-    return {"ok": True}
+    """Forget live learning and go back to the policy learned during the benchmark (if present)."""
+    opt: Optimizer = state["optimizer"]
+    opt.reset()
+    seeded = opt.seed_from(EVAL_DIR / "results" / "optimizer_state.json")
+    return {"ok": True, "seeded_from_benchmark": seeded}
 
 
 @app.get("/api/benchmark")

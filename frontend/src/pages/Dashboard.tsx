@@ -128,7 +128,7 @@ export default function Dashboard() {
       <Card className="p-4">
         <SectionTitle right={
           <button onClick={() => postJSON("/api/optimizer/reset", {}).then(load)} className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-rose-300">
-            <RotateCcw size={12} /> reset learning
+            <RotateCcw size={12} /> reset to benchmark policy
           </button>
         }>Self-optimizer: learned routing policy</SectionTitle>
         <p className="text-xs text-slate-400 mb-3">
