@@ -113,7 +113,7 @@ uvicorn app.main:app --reload --port 8000
 cd frontend && npm install && npm run dev         # http://localhost:5173
 ```
 
-Or as a single container: `docker compose up --build`, then open http://localhost:8000.
+Or with Docker (app + Postgres): `docker compose up --build`, then open http://localhost:8000.
 
 ### Tests and benchmark
 ```bash
@@ -131,6 +131,11 @@ python -m scripts.train_estimator                 # retrain the complexity estim
 3. When prompted, enter `GROQ_API_KEY`, `GEMINI_API_KEY` and `OPENROUTER_API_KEY`.
 
 The multi-stage `Dockerfile` builds the React app, and FastAPI serves it alongside the API, so there's one URL and no CORS setup. Free Render instances sleep after 15 minutes idle; the first request after that takes about 30–60 s.
+
+**Persistence.** The Blueprint also creates a free Render Postgres database and passes its URL to the app as `DATABASE_URL`. Request traces, dashboard history and the self-optimizer's learned policy therefore survive restarts and redeploys.
+- Render's free Postgres expires after a limited period. For long-lived storage, set `DATABASE_URL` to any other Postgres, such as Neon's free tier.
+- With no `DATABASE_URL`, the app falls back to a local SQLite file.
+- `GET /api/health` reports which backend is in use.
 
 ## API
 
