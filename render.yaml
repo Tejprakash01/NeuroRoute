@@ -1,0 +1,20 @@
+# Render Blueprint — deploy with: Render Dashboard → New → Blueprint → select this repo.
+# You'll be prompted for the API keys (sync: false keeps them out of the repo).
+services:
+  - type: web
+    name: neuroroute
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: INTERACTIVE_PATIENCE
+        value: "4"
