@@ -1,5 +1,7 @@
 # NeuroRoute: self-optimizing AI inference
 
+**Live demo:** https://neuroroute-js4i.onrender.com (free instance: the first request after it has been idle can take 30–60 s)
+
 **NeuroRoute builds a different computation graph for every input.** Each request gets its own path rather than going through one fixed pipeline. For each request, it decides:
 
 - which model runs
@@ -10,17 +12,19 @@
 - how much budget to spend
 - when to stop
 
-It learns from every request it serves, so routing gets cheaper over time.
+It learns from every request it serves which level is enough for each type of request, so it starts more requests on the cheapest level that works.
 
 ```
-Input → Complexity Estimator → Graph Planner → Async Execution → Confidence Check → Escalate / Stop
-                                    ▲                                                   │
-                                    └──────────── Self-optimizer (learns per category) ◄┘
+Input → Complexity Estimator → Model/Tool Graph Generation → Execution → Confidence Check → Escalation / Termination
+                                          ▲                                                          │
+                                          └──────────────── Self-optimizer (learns per category) ◄───┘
 ```
 
-| Easy request | KB question | High-risk request |
-|---|---|---|
-| Small 20B model, fast-accept, **~0.5 s** | Hybrid RAG + small model + judge, **~1–2 s** | KB/web evidence + 2 models in parallel + verifier, **~4–6 s** |
+Measured in the benchmark (median latency, free tiers, rate-limit queueing excluded):
+
+| Pure arithmetic | Easy request | Private-KB question | High-risk request |
+|---|---|---|---|
+| Calculator only, no LLM: **~1 ms** | Small model (GPT-OSS 20B), fast-accept: **~0.55 s** | Hybrid RAG + small model + judge: **~1.5 s** | Web evidence + 2 models in parallel + verifier: **~17 s** |
 
 Stack: React + TypeScript + React Flow frontend, FastAPI backend, Docker, and a Render Blueprint. It runs entirely on **free API tiers** (Groq, Google Gemini and OpenRouter).
 
@@ -30,12 +34,26 @@ Stack: React + TypeScript + React Flow frontend, FastAPI backend, Docker, and a 
 
 | Requirement | Implementation |
 |---|---|
-| ≥ 3 computational components / models | 9 models across 3 providers (GPT-OSS 20B/120B and Qwen 3.8 27B vision on Groq; Gemini 3.5 Flash / 3.1 Flash-Lite; Nemotron 3 Ultra, Nemotron 3.5 Lightning and Gemma 4 31B via OpenRouter), plus Whisper, hybrid RAG, web search, Wikipedia, a calculator and a date tool. |
+| ≥ 3 computational components / models | 9 chat models across 3 providers (GPT-OSS 20B/120B and Qwen 3.8 27B with vision on Groq; Gemini 2.5 Flash, 3.5 Flash and 3.1 Flash-Lite; Nemotron 3 Ultra, Nemotron 3.5 Lightning and Gemma 4 31B via OpenRouter), plus Whisper speech-to-text, Gemini embeddings, hybrid RAG, DuckDuckGo web search, Wikipedia, a SymPy calculator and a date tool. |
 | Dynamic routing | Per-request computation graph: the start level, retrieval source, tools, vision/speech and number of voters all depend on the input. |
 | Confidence estimation | Fused score from an LLM judge, ensemble agreement, evidence grounding, a hedging detector and tool backing. Calibration (ECE) is reported in the benchmark. |
 | Cost / latency tracking | Per-node latency, tokens and shadow cost, streamed live and stored per trace. Dashboard and timeline views. |
-| Automatic escalation | L0 → L1 → L2 when confidence < risk-dependent threshold, *and* the learned cost/latency of the next level still fits the request budget. |
-| Measurable improvement | `eval/run.py` compares against 3 fixed pipelines on 86 labelled questions; results appear on the **Benchmark** page. |
+| Automatic escalation | L0 → L1 → L2 when confidence < risk-dependent threshold, *and* the learned cost/latency of the next level still fits the request budget. The judge's notes are passed to the next level. |
+| Measurable improvement | On 86 labelled questions NeuroRoute matches the fixed full pipeline's accuracy (95.3%) at 59% lower cost and 77% lower latency, and is 21 points more accurate than the single-model pipelines (see [Benchmark](#benchmark)). |
+
+### The decisions the challenge lists, and where they are made
+
+| Decision | How NeuroRoute makes it |
+|---|---|
+| Which model should run? | Start level from the estimator and the self-optimizer (L0 small, L1 medium, L2 ensemble); each level's role has a fallback chain of models. |
+| Is retrieval necessary? | The estimator's KB-relevance probe and recency signal decide at any level. From L1 up, KB retrieval is also added when the question matches the private docs, and web + Wikipedia evidence for factual, reasoning, high-risk and fresh-info questions; math and code get neither. |
+| Is vision/audio processing required? | An attached image is first analysed by a vision model, and its description is passed to the answering model as context; audio is transcribed by Whisper first. |
+| Should an external tool be invoked? | Pure arithmetic goes straight to the calculator with no LLM; math and date questions get calculator/date tools that the model can call. |
+| Should another model verify the result? | A judge scores L0/L1 answers (trivial low-risk answers are fast-accepted); L2 runs 2–3 models and a verifier that checks their agreement. |
+| How much budget? | Eco / Balanced / Max modes cap cost, latency and the highest level, and shift the confidence thresholds. |
+| When to stop? | When confidence clears the risk-dependent threshold, the highest allowed level is reached, or the next level would exceed the budget. The reason is recorded on every run. |
+
+Example latencies in the problem statement (120 ms / 600 ms / 2.5 s) assume dedicated serving. Here every call goes to a free hosted API, so absolute times are higher (see the measured table above); the relative pattern is the same: easy requests stay small and fast, and only risky ones pay for multiple models and verification.
 
 ## Architecture
 
@@ -50,14 +68,14 @@ Stack: React + TypeScript + React Flow frontend, FastAPI backend, Docker, and a 
 
 | Level | Graph |
 |---|---|
-| **Tool** | Pure arithmetic goes straight to the SymPy calculator. **No LLM, about 5 ms, $0.** |
+| **Tool** | Pure arithmetic goes straight to the SymPy calculator. **No LLM, about 1 ms, $0.** |
 | **L0** | Small model (+ KB passages / web evidence / calculator only if the estimator says the request needs them) → judge (or fast-accept for trivial low-risk requests) |
-| **L1** | Medium model + retrieval added automatically (KB if relevant, otherwise web + Wikipedia) + tools → judge |
-| **L2** | 2–3 models from different families in parallel → reasoning verifier that measures agreement and synthesises the final answer |
+| **L1** | Medium model + retrieval where useful (KB if the question matches the private docs, otherwise web + Wikipedia for factual, reasoning, high-risk and fresh-info questions) + tools → judge |
+| **L2** | 2 models from different families in parallel (3 in Max mode) → reasoning verifier that measures agreement and synthesises the final answer. A member much slower than the others is cut off so one stalled free model can't hold up the answer. |
 
 - **Starting level:** high-risk requests (medical, legal, financial) start at L2. Every other request starts where the self-optimizer predicts the cheapest sufficient level is.
 - **Budgets:** the Eco, Balanced and Max modes cap cost, latency and maximum level, and shift the confidence thresholds.
-- **Stopping:** every run records why it stopped: `confident`, `max_level`, `budget_cost`, `budget_latency` or `exact_tool`.
+- **Stopping:** every run records why it stopped: `confident`, `max_level`, `budget_cost`, `budget_latency` or `exact_tool` (`fixed_pipeline` for the baselines).
 - **Escalation context:** when a level escalates, the judge's notes are passed to the next level ("reflective escalation").
 
 ### 3. Confidence estimation (`backend/app/core/confidence.py`)
@@ -70,12 +88,12 @@ Thresholds depend on risk: 0.70 for low, 0.76 for medium and 0.82 for high.
   - New requests start at the cheapest level whose **Thompson sample** clears 0.65.
   - Example: if math questions keep failing at L0, it learns to start math at L1.
 - **Budget estimates:** it also learns cost and latency EMAs per level. The escalation controller uses these to check whether the next level still fits the request's budget.
-- **Warm start:** the policy learned during the benchmark is saved and loaded when the deployed app starts.
+- **Warm start:** the policy learned during the benchmark is saved to `eval/results/optimizer_state.json`. An empty policy is seeded from it at startup, and **Dashboard → reset to benchmark policy** restores it.
 
 ### 5. Providers (`backend/app/providers/hub.py`, `backend/app/models.yaml`)
 - All three providers are called through their OpenAI-compatible APIs.
 - **Roles, not models:** each role (`small`, `medium`, `large`, `alt`, `judge`, `verifier`, `vision`, …) has a **fallback chain** across providers.
-- **Free-tier handling:** per-provider rate limiting, cooldowns after 429s, and automatic disabling of retired models. If every model of a role is down, the role borrows a model from a neighbouring role instead of failing (free tiers retire models often).
+- **Free-tier handling:** rate limiting per model (Groq, Gemini) or per key (OpenRouter), cooldowns after 429s, and automatic disabling of retired models. If every model of a role is down, the role borrows a model from a neighbouring role instead of failing (free tiers retire models often).
 - **Shadow cost:** tokens × each model's published *paid* price, so strategies can be compared fairly even though every call is free.
 
 ### 6. Private knowledge base (`backend/knowledge_base/`)
@@ -90,6 +108,8 @@ Run with `python -m eval.run`. The dataset is 86 questions: simple, factual, pri
 Baselines:
 - **Fixed small:** GPT-OSS 20B for everything.
 - **Fixed large:** GPT-OSS 120B for everything.
+
+These are each pipeline's primary model. When a free model hit its rate limit or daily cap, its fallback chain answered instead; every saved result records the model that actually answered.
 - **Fixed full pipeline:** KB + web retrieval + 2-model ensemble + verifier for everything.
 
 <!-- RESULTS:START -->
@@ -110,8 +130,11 @@ at **59% lower cost** and **77% lower latency**. It is
 - **Where the accuracy comes from:** on private knowledge-base questions the single-model pipelines score
   0% and 10%, while NeuroRoute scores 90%. The estimator
   detects that the question is about the private docs and adds retrieval, while easy questions stay on the small model.
-- **Escalation is rare and targeted:** 67% of requests finish on the small model; only
-  14% need the L2 ensemble (mostly high-risk medical/legal/financial questions, which start there by policy).
+- **Most requests start at the right level:** 67% of requests finish on the small model; only
+  14% use the L2 ensemble (mostly high-risk medical/legal/financial questions, which start there by policy).
+- **Escalation is the safety net:** a confidence-triggered retry at a higher level happened on 1 of 86 questions in each pass (1.2%),
+  because the estimator and the learned policy usually pick a sufficient level up front. To see it live, set **Start = L0**
+  in the Playground and ask a multi-step math or reasoning question.
 - **Calibrated confidence:** expected calibration error (ECE) of the fused confidence score is **0.045**.
 - **It learns:** on a second pass with the policy learned in the first, the share of requests answered at L0 rises from
   67% to 81%, accuracy goes from 95.3% to 96.5%
@@ -158,7 +181,7 @@ python -m scripts.train_estimator                 # retrain the complexity estim
 ## Deploy to Render (free)
 
 1. Push this repo to GitHub.
-2. In the Render dashboard, choose **New → Blueprint** and select the repo. `render.yaml` defines a single Docker web service.
+2. In the Render dashboard, choose **New → Blueprint** and select the repo. `render.yaml` defines a Docker web service and a free Postgres database.
 3. When prompted, enter `GROQ_API_KEY`, `GEMINI_API_KEY` and `OPENROUTER_API_KEY`.
 
 The multi-stage `Dockerfile` builds the React app, and FastAPI serves it alongside the API, so there's one URL and no CORS setup. Free Render instances sleep after 15 minutes idle; the first request after that takes about 30–60 s.
@@ -175,9 +198,12 @@ The multi-stage `Dockerfile` builds the React app, and FastAPI serves it alongsi
 | `POST /api/route` | Run a request; streams graph events over Server-Sent Events (`node_start`, `node_end`, `analysis`, `route`, `confidence`, `escalate`, `final`) |
 | `POST /api/route/sync` | Same, but returns only the final trace |
 | `POST /api/estimate` | Classifier-only route prediction (used for the live hint while typing) |
-| `GET /api/metrics` · `GET /api/optimizer` · `GET /api/benchmark` · `GET /api/config` | Dashboard data |
+| `GET /api/metrics` · `GET /api/optimizer` · `GET /api/benchmark` · `GET /api/config` · `GET /api/health` | Dashboard data and status |
+| `POST /api/optimizer/reset` | Clear live learning and restore the benchmark-learned policy |
 
-Request body: `{ "query": "...", "image": "data:...", "audio": "data:...", "mode": "eco|balanced|max", "strategy": "adaptive|fixed_small|fixed_large|fixed_full", "force_level": null }`
+Request body: `{ "query": "...", "image": "data:...", "audio": "data:...", "mode": "eco|balanced|max", "strategy": "adaptive|fixed_small|fixed_large|fixed_full", "force_level": null, "history": [{ "role": "user|assistant", "content": "..." }] }`
+
+`history` is optional: the Playground sends the last 2 exchanges, trimmed, so follow-up questions can be resolved.
 
 ## Project structure
 
@@ -194,7 +220,7 @@ backend/
   scripts/         estimator training data/trainer, model health check
   tests/
 frontend/src/
-  pages/       Playground, Dashboard, Benchmark, Architecture
+  pages/       Playground (chat), Dashboard, Benchmark, Architecture
   components/  live React Flow pipeline graph, timeline, run panel
 Dockerfile · render.yaml · docker-compose.yml
 ```
