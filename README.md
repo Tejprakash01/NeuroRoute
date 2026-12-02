@@ -20,11 +20,13 @@ Input → Complexity Estimator → Model/Tool Graph Generation → Execution →
                                           └──────────────── Self-optimizer (learns per category) ◄───┘
 ```
 
-Measured in the benchmark (median latency, free tiers, rate-limit queueing excluded):
+Measured median latency on free tiers (rate-limit queueing excluded):
 
 | Pure arithmetic | Easy request | Private-KB question | High-risk request |
 |---|---|---|---|
-| Calculator only, no LLM: **~1 ms** | Small model (GPT-OSS 20B), fast-accept: **~0.55 s** | Hybrid RAG + small model + judge: **~1.5 s** | Web evidence + 2 models in parallel + verifier: **~17 s** |
+| Calculator only, no LLM: **~1 ms** | Small model (GPT-OSS 20B), fast-accept: **~0.55 s** | Hybrid RAG + small model + judge: **~1.5 s** | Web evidence + 2 models in parallel + verifier: **~5.7 s**¹ |
+
+¹ All 8 high-risk benchmark questions, re-measured on 2026-12-02 after capping web evidence at a 2.5 s soft deadline (range 4.5–6.6 s). The [benchmark](#benchmark) table below was recorded before that change and late in a long run, when GPT-OSS 120B had hit its free daily cap, so its L2 times are higher (median 16.8 s).
 
 Stack: React + TypeScript + React Flow frontend, FastAPI backend, Docker, and a Render Blueprint. It runs entirely on **free API tiers** (Groq, Google Gemini and OpenRouter).
 
@@ -53,7 +55,7 @@ Stack: React + TypeScript + React Flow frontend, FastAPI backend, Docker, and a 
 | How much budget? | Eco / Balanced / Max modes cap cost, latency and the highest level, and shift the confidence thresholds. |
 | When to stop? | When confidence clears the risk-dependent threshold, the highest allowed level is reached, or the next level would exceed the budget. The reason is recorded on every run. |
 
-Example latencies in the problem statement (120 ms / 600 ms / 2.5 s) assume dedicated serving. Here every call goes to a free hosted API, so absolute times are higher (see the measured table above); the relative pattern is the same: easy requests stay small and fast, and only risky ones pay for multiple models and verification.
+Example latencies in the problem statement (120 ms / 600 ms / 2.5 s) assume dedicated serving. Here every call goes to a free hosted API, so absolute times are higher (0.55 s / 1.5 s / 5.7 s, see the measured table above); the relative pattern is the same: easy requests stay small and fast, and only risky ones pay for multiple models and verification.
 
 ## Architecture
 
@@ -71,7 +73,7 @@ Example latencies in the problem statement (120 ms / 600 ms / 2.5 s) assume dedi
 | **Tool** | Pure arithmetic goes straight to the SymPy calculator. **No LLM, about 1 ms, $0.** |
 | **L0** | Small model (+ KB passages / web evidence / calculator only if the estimator says the request needs them) → judge (or fast-accept for trivial low-risk requests) |
 | **L1** | Medium model + retrieval where useful (KB if the question matches the private docs, otherwise web + Wikipedia for factual, reasoning, high-risk and fresh-info questions) + tools → judge |
-| **L2** | 2 models from different families in parallel (3 in Max mode) → reasoning verifier that measures agreement and synthesises the final answer. A member much slower than the others is cut off so one stalled free model can't hold up the answer. |
+| **L2** | 2 models from different families in parallel (3 in Max mode) → reasoning verifier that measures agreement and synthesises the final answer. A member much slower than the others is cut off so one stalled free model can't hold up the answer. Web evidence (DuckDuckGo + Wikipedia in parallel) uses whatever has arrived after 2.5 s. |
 
 - **Starting level:** high-risk requests (medical, legal, financial) start at L2. Every other request starts where the self-optimizer predicts the cheapest sufficient level is.
 - **Budgets:** the Eco, Balanced and Max modes cap cost, latency and maximum level, and shift the confidence thresholds.

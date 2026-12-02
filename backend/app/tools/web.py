@@ -43,10 +43,20 @@ async def wikipedia(query: str, k: int = 2) -> list[dict]:
         return []
 
 
-async def gather_evidence(query: str, budget_s: float = 5.0) -> list[dict]:
-    """Web + Wikipedia in parallel; whatever arrives within the budget is used (slow sources are dropped)."""
+async def gather_evidence(query: str, soft_s: float = 2.5, hard_s: float = 5.0) -> list[dict]:
+    """Web + Wikipedia in parallel. After `soft_s`, use whatever has arrived (Wikipedia typically answers in
+    1-1.7 s, DuckDuckGo in 2-4 s); only if nothing useful has arrived yet, keep waiting up to `hard_s`."""
     tasks = [asyncio.create_task(web_search(query)), asyncio.create_task(wikipedia(query))]
-    await asyncio.wait(tasks, timeout=budget_s)
+    loop = asyncio.get_running_loop()
+    start = loop.time()
+    pending = set(tasks)
+    while pending:
+        elapsed = loop.time() - start
+        have = any(t.done() and t.result() for t in tasks)
+        if elapsed >= hard_s or (have and elapsed >= soft_s):
+            break
+        timeout = (soft_s if have or elapsed < soft_s else hard_s) - elapsed
+        _, pending = await asyncio.wait(pending, timeout=max(timeout, 0), return_when=asyncio.FIRST_COMPLETED)
     web, wiki = [t.result() if t.done() else [] for t in tasks]
     for t in tasks:
         t.cancel()
