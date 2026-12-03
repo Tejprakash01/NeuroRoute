@@ -2,19 +2,34 @@ import type { RunRequest } from "./types";
 
 const BASE = import.meta.env.VITE_API_BASE ?? "";
 
+/** Turn an error response into a readable message (FastAPI puts it in `detail`). */
+async function fail(r: Response): Promise<never> {
+  const text = await r.text();
+  let msg = text;
+  try {
+    const d = JSON.parse(text).detail;
+    msg = typeof d === "string" ? d : Array.isArray(d) ? d.map((e) => e.msg).join("; ") : text;
+  } catch {
+    /* not JSON */
+  }
+  const err = new Error(r.status === 413 || r.status === 422 ? `Input too large or invalid: ${msg}` : msg || `HTTP ${r.status}`);
+  (err as Error & { status?: number }).status = r.status;
+  throw err;
+}
+
 export async function getJSON<T>(path: string): Promise<T> {
   const r = await fetch(BASE + path);
-  if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
+  if (!r.ok) await fail(r);
   return r.json();
 }
 
-export async function postJSON<T>(path: string, body: unknown): Promise<T> {
+export async function postJSON<T>(path: string, body: unknown, headers: Record<string, string> = {}): Promise<T> {
   const r = await fetch(BASE + path, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify(body),
   });
-  if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
+  if (!r.ok) await fail(r);
   return r.json();
 }
 
@@ -30,7 +45,7 @@ export async function streamRoute(
     body: JSON.stringify(req),
     signal,
   });
-  if (!r.ok || !r.body) throw new Error(`${r.status} ${await r.text()}`);
+  if (!r.ok || !r.body) return fail(r);
   const reader = r.body.getReader();
   const dec = new TextDecoder();
   let buf = "";

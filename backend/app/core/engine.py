@@ -13,7 +13,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app import db
 from app.core import confidence as cf
@@ -23,6 +23,7 @@ from app.core.prompts import (ANSWER_SYSTEM, ESCALATION_ADDENDUM, HIGH_RISK_ADDE
                               VERIFY_PROMPT, VISION_PROMPT)
 from app.providers.hub import ModelHub, ProviderError, decode_data_url
 from app.rag.index import KBIndex, format_context
+from app.security import MAX_AUDIO_CHARS, MAX_HISTORY, MAX_IMAGE_CHARS, MAX_QUERY_CHARS
 from app.tools import calculator, web
 
 log = logging.getLogger("neuroroute.engine")
@@ -58,7 +59,7 @@ STRATEGIES = {
 
 class ChatTurn(BaseModel):
     role: Literal["user", "assistant"]
-    content: str
+    content: str = Field(max_length=MAX_QUERY_CHARS)
 
 
 # Conversation memory is deliberately small: only the last few turns, each truncated, so follow-ups
@@ -77,15 +78,16 @@ def format_history(turns: list[ChatTurn]) -> str:
 
 
 class RunRequest(BaseModel):
-    query: str = ""
-    history: list[ChatTurn] = []  # earlier turns of the chat (client sends the last few)
-    image: str | None = None  # data URL
-    audio: str | None = None  # data URL
+    # size caps protect the free API quotas on the public deployment (see app/security.py)
+    query: str = Field("", max_length=MAX_QUERY_CHARS)
+    history: list[ChatTurn] = Field([], max_length=MAX_HISTORY)  # earlier turns (client sends the last few)
+    image: str | None = Field(None, max_length=MAX_IMAGE_CHARS)  # data URL
+    audio: str | None = Field(None, max_length=MAX_AUDIO_CHARS)  # data URL
     mode: Literal["eco", "balanced", "max"] = "balanced"
     strategy: Literal["adaptive", "fixed_small", "fixed_large", "fixed_full"] = "adaptive"
-    force_level: int | None = None
+    force_level: int | None = Field(None, ge=0, le=2)
     learn: bool = True
-    source: str = "ui"
+    source: str = Field("ui", max_length=32)
 
 
 @dataclass

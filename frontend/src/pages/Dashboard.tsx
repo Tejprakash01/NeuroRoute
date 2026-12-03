@@ -19,6 +19,24 @@ interface Opt {
   target: number;
 }
 
+/** Reset is admin-only on the public deployment: ask for the token once per tab if the server wants it. */
+async function resetPolicy() {
+  if (!confirm("Forget live learning and restore the benchmark-learned policy?")) return;
+  const send = () => postJSON("/api/optimizer/reset", {}, { "X-Admin-Token": sessionStorage.getItem("nr-admin") ?? "" });
+  try {
+    await send();
+  } catch (e) {
+    if ((e as Error & { status?: number }).status !== 401) return alert((e as Error).message);
+    const t = prompt("Admin token (set as ADMIN_TOKEN on the server):");
+    if (!t) return;
+    sessionStorage.setItem("nr-admin", t);
+    await send().catch((e2: Error) => {
+      sessionStorage.removeItem("nr-admin");
+      alert(e2.message);
+    });
+  }
+}
+
 export default function Dashboard() {
   const [source, setSource] = useState<"ui" | "all">("all");
   const [m, setM] = useState<Metrics | null>(null);
@@ -127,7 +145,7 @@ export default function Dashboard() {
 
       <Card className="p-4">
         <SectionTitle right={
-          <button onClick={() => postJSON("/api/optimizer/reset", {}).then(load)} className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-rose-300">
+          <button onClick={() => resetPolicy().then(load)} className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-rose-300">
             <RotateCcw size={12} /> reset to benchmark policy
           </button>
         }>Self-optimizer: learned routing policy</SectionTitle>

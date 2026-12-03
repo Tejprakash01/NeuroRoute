@@ -5,7 +5,8 @@ import json
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -18,6 +19,7 @@ from app.core.estimator import CATEGORY_LABELS, Estimator
 from app.core.optimizer import Optimizer
 from app.providers.hub import ModelHub
 from app.rag.index import KBIndex
+from app.security import cors_origins, guard, require_admin
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("neuroroute")
@@ -42,7 +44,16 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="NeuroRoute", version="1.0.0", lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app.middleware("http")(guard)
+app.add_middleware(CORSMiddleware, allow_origins=cors_origins(), allow_methods=["GET", "POST"],
+                   allow_headers=["Content-Type", "X-Admin-Token"])
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(_: Request, exc: RequestValidationError):
+    # don't echo the input back (it can be a multi-MB image)
+    msg = "; ".join(f"{'.'.join(map(str, e['loc'][1:]))}: {e['msg']}" for e in exc.errors())
+    return JSONResponse({"detail": msg}, status_code=422)
 
 
 @app.get("/api/health")
@@ -121,7 +132,7 @@ def optimizer():
     return state["optimizer"].table()
 
 
-@app.post("/api/optimizer/reset")
+@app.post("/api/optimizer/reset", dependencies=[Depends(require_admin)])
 def optimizer_reset():
     """Forget live learning and go back to the policy learned during the benchmark (if present)."""
     opt: Optimizer = state["optimizer"]

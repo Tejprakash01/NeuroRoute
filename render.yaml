@@ -33,3 +33,6 @@ services:
         sync: false
       - key: INTERACTIVE_PATIENCE
         value: "4"
+      # protects POST /api/optimizer/reset; Render generates it (see the service's Environment tab)
+      - key: ADMIN_TOKEN
+        generateValue: true
